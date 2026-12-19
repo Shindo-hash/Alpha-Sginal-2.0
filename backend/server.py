@@ -369,6 +369,10 @@ def new_user_state() -> Dict[str, Any]:
         "session_start_time": now,
         # ---- Football Studio ----
         "fs_game_history": [],
+        "fs_results_total": 0,
+        "fs_undo_count": 0,
+        "fs_undone_total": 0,
+        "fs_undo_snapshot": None,
         "fs_stats": {"wins": 0, "losses": 0, "total_signals": 0},
         "fs_logs": [],
         "fs_current_signal": None,
@@ -376,9 +380,9 @@ def new_user_state() -> Dict[str, Any]:
         "fs_min_probability": 60,
         "fs_auto_select": True,
         "fs_strategy_stats": {
-            "adaptive":  {"wins": 0, "losses": 0, "total": 0},
-            "pressure":  {"wins": 0, "losses": 0, "total": 0},
-            "consensus": {"wins": 0, "losses": 0, "total": 0},
+            "adaptive":    {"wins": 0, "losses": 0, "total": 0},
+            "sequential":  {"wins": 0, "losses": 0, "total": 0},
+            "alternancia": {"wins": 0, "losses": 0, "total": 0},
         },
         "fs_last_signal_strategy": None,
         "fs_signal_strategy_map": {},
@@ -1878,6 +1882,7 @@ async def fs_receive_historico(request: Request, user: str = Depends(get_current
     if len(history) > 150:
         history = history[-150:]
     state["fs_game_history"] = history
+    state["fs_undo_snapshot"] = None
 
     state["fs_current_signal"] = None
     state["fs_cooldown_results"] = 0
@@ -1897,12 +1902,46 @@ async def fs_receive_resultado(request: Request, user: str = Depends(get_current
         "player": data.get("visitante", data.get("player", 0)),
         "banker": data.get("casa", data.get("banker", 0)),
     }
+    state["fs_undo_snapshot"] = copy.deepcopy({k: state[k] for k in FS_UNDO_KEYS})
+    state["fs_results_total"] += 1
     state["fs_game_history"].append(new_result)
     if len(state["fs_game_history"]) > 150:
         state["fs_game_history"] = state["fs_game_history"][-150:]
     state["fs_logs"].append({"type": "result", "message": f"FS Resultado: {w}", "timestamp": "now"})
-    analysis = await fs_run_analysis(state)
+    # Resultado atrasado com outro logo atrás: um sinal dado aqui já nasceria vencido
+    analysis = None if data.get("more") else await fs_run_analysis(state)
     return {"success": True, "total": len(state["fs_game_history"]), "analysis": analysis}
+
+
+FS_UNDO_KEYS = (
+    "fs_game_history", "fs_stats", "fs_strategy_stats", "fs_current_signal",
+    "fs_signal_strategy_map", "fs_last_signal_strategy", "fs_cooldown_results",
+    "fs_active_strategy",
+)
+
+
+@fs_router.post("/resultado/desfazer")
+async def fs_undo_resultado(request: Request, user: str = Depends(get_current_user)):
+    """Desfaz o ÚLTIMO resultado, quando a mesa anula ou corrige a rodada."""
+    data = await request.json()
+    state = get_state(user)
+    snapshot = state["fs_undo_snapshot"]
+    last = state["fs_game_history"][-1] if state["fs_game_history"] else None
+    if not snapshot or not last or last["winner"] != _fs_normalize(data.get("winner", "")):
+        return {"success": False, "reason": "Esse não é o último resultado"}
+
+    strategy_now = state["fs_active_strategy"]
+    state.update(snapshot)
+    if state["fs_active_strategy"] != strategy_now:
+        state["fs_active_strategy"] = strategy_now
+        state["fs_current_signal"] = None
+    state["fs_undo_snapshot"] = None
+    state["fs_undone_total"] = state["fs_results_total"]
+    state["fs_results_total"] -= 1
+    state["fs_undo_count"] += 1
+    state["fs_last_activity"] = time.time()
+    state["fs_logs"].append({"type": "result", "message": f"↩️ Rodada desfeita: {_fs_translate_signal(last['winner'])}", "timestamp": "now"})
+    return {"success": True, "total": len(state["fs_game_history"])}
 
 
 @fs_router.get("/state")
@@ -1924,6 +1963,9 @@ async def fs_get_state(user: str = Depends(get_current_user)):
 
     return {
         "history": state["fs_game_history"][-150:],
+        "results_total": state["fs_results_total"],
+        "undo_count": state["fs_undo_count"],
+        "undone_total": state["fs_undone_total"],
         "stats": state["fs_stats"],
         "logs": state["fs_logs"][-50:],
         "current_signal": state["fs_current_signal"],
@@ -2041,11 +2083,12 @@ async def fs_reset_stats(user: str = Depends(get_current_user)):
     state = get_state(user)
     state["fs_stats"] = {"wins": 0, "losses": 0, "total_signals": 0}
     state["fs_strategy_stats"] = {
-        "adaptive":  {"wins": 0, "losses": 0, "total": 0},
-        "pressure":  {"wins": 0, "losses": 0, "total": 0},
-        "consensus": {"wins": 0, "losses": 0, "total": 0},
+        "adaptive":    {"wins": 0, "losses": 0, "total": 0},
+        "sequential":  {"wins": 0, "losses": 0, "total": 0},
+        "alternancia": {"wins": 0, "losses": 0, "total": 0},
     }
     state["fs_current_signal"] = None
+    state["fs_undo_snapshot"] = None
     state["fs_signal_strategy_map"] = {}
     state["fs_cooldown_results"] = 0
     state["fs_logs"].append({"type": "reset", "message": "FS Estatísticas resetadas", "timestamp": "now"})

@@ -1494,7 +1494,7 @@ export default function Dashboard() {
           </div>
         )}
 
-        {gc.apiPrefix === "" && <CapturePanel apiBase={API_GAME} />}
+        <CapturePanel key={API_GAME} apiBase={API_GAME} football={isFS} labels={gc.labels} />
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
           {/* Left */}

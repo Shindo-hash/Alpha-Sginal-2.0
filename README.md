@@ -86,7 +86,9 @@ O Bac Bo é lido direto da tela, sem instalar nada:
 
 A grade continua conferindo os resultados. Rodada anulada na mesa é desfeita, com sinal, gale e placar.
 
-> Football Studio: captura de tela em desenvolvimento.
+### Football Studio
+
+Funciona do mesmo jeito. A grade (C, V e E) dá o histórico dos últimos 27 resultados e também os novos, então deixe ela visível. Se algo cobrir a grade, os resultados perdidos entram em ordem quando ela voltar.
 
 ## API Endpoints
 

@@ -4,6 +4,7 @@ import { Monitor, Square } from "lucide-react";
 import { Button } from "./ui/button";
 import api from "../lib/api";
 import { createEngine } from "../lib/captureEngine";
+import { createFootballEngine } from "../lib/footballEngine";
 import { readTotalNumber, stopOcr } from "../lib/ocr";
 import templates from "../lib/gridTemplates.json";
 
@@ -23,8 +24,8 @@ function createTicker(onTick) {
 }
 
 // Compartilha a tela/janela do jogo e manda os resultados lidos pro backend.
-// apiBase = `${API}${apiPrefix}`; hoje só Bac Bo.
-export default function CapturePanel({ apiBase }) {
+// apiBase = `${API}${apiPrefix}`; labels = nomes dos resultados na tela.
+export default function CapturePanel({ apiBase, football = false, labels }) {
   const [status, setStatus] = useState("idle"); // idle | running | covered | lost
   const [info, setInfo] = useState("");
   const videoRef = useRef(null);
@@ -47,19 +48,21 @@ export default function CapturePanel({ apiBase }) {
   useEffect(() => stop, [stop]);
 
   const handleEvent = useCallback(async (ev) => {
+    const name = ev.winner && labels[ev.winner.toLowerCase()];
+    const score = ev.player || ev.banker ? ` (${ev.player} x ${ev.banker})` : "";
     try {
       if (ev.type === "history") {
         await api.post(`${apiBase}/historico`, { resultados: ev.resultados });
         setInfo(`Histórico carregado (${ev.resultados.length} resultados)`);
       } else if (ev.type === "result") {
-        await api.post(`${apiBase}/resultado`, { winner: ev.winner, player: ev.player, banker: ev.banker });
+        await api.post(`${apiBase}/resultado`, { winner: ev.winner, player: ev.player, banker: ev.banker, more: !!ev.more });
         if (ev.doubtful) toast.warning(`Resultado lido sem o total (${ev.reason}). Entrou só a cor.`);
-        setInfo(`Último: ${ev.winner}${ev.player || ev.banker ? ` (${ev.player} x ${ev.banker})` : ""}`);
+        setInfo(`Último: ${name}${score}`);
       } else if (ev.type === "undo") {
         const { data } = await api.post(`${apiBase}/resultado/desfazer`, { winner: ev.winner, player: ev.player, banker: ev.banker });
         if (data.success) {
-          toast.warning(`Rodada desfeita: ${ev.winner} (${ev.player} x ${ev.banker}) — ${ev.reason}.`);
-          setInfo(`Desfeita: ${ev.winner} (${ev.player} x ${ev.banker})`);
+          toast.warning(`Rodada desfeita: ${name}${score} — ${ev.reason}.`);
+          setInfo(`Desfeita: ${name}${score}`);
         }
       } else if (ev.type === "status") {
         if (ev.status === "lost") {
@@ -76,7 +79,7 @@ export default function CapturePanel({ apiBase }) {
     } catch (e) {
       toast.error("Falha ao enviar resultado pro servidor.");
     }
-  }, [apiBase]);
+  }, [apiBase, labels]);
 
   const tick = useCallback(async () => {
     if (busyRef.current || !engineRef.current) return;
@@ -109,7 +112,7 @@ export default function CapturePanel({ apiBase }) {
       });
       videoRef.current.srcObject = stream;
       await videoRef.current.play();
-      engineRef.current = createEngine({ templates, readNumber: readTotalNumber });
+      engineRef.current = football ? createFootballEngine() : createEngine({ templates, readNumber: readTotalNumber });
       tickerRef.current = createTicker(tick);
       tickerRef.current.start(TICK_MS);
       setStatus("running");
