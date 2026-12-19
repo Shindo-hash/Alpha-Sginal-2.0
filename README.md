@@ -49,8 +49,9 @@ Sistema privado para analisar resultados de jogos ao vivo e gerar sinais intelig
 ### Backend — `backend/.env`
 
 ```env
-APP_USER=admin
-APP_PASSWORD=admin
+SUPABASE_URL=https://seu-projeto.supabase.co
+SUPABASE_SERVICE_ROLE_KEY=   # secreta: só no servidor, nunca no repositório
+ADMIN_EMAIL=                 # quem acessa o painel /admin
 ```
 
 ### Frontend — `frontend/.env`
@@ -77,7 +78,7 @@ O frontend abre automaticamente em `http://localhost:3000`.
 
 ## Captura de tela (Bac Bo)
 
-O Bac Bo é lido direto da tela, sem extensão:
+O Bac Bo é lido direto da tela, sem instalar nada:
 
 1. Abra a mesa numa guia e o dashboard em outra
 2. No dashboard, clique em **Compartilhar tela do jogo** e escolha a **guia** do jogo
@@ -85,18 +86,7 @@ O Bac Bo é lido direto da tela, sem extensão:
 
 A grade continua conferindo os resultados. Rodada anulada na mesa é desfeita, com sinal, gale e placar.
 
-> Não use a captura de tela e a extensão ao mesmo tempo no Bac Bo: cada resultado entraria duas vezes.
-
-## Extensão do Navegador
-
-A extensão **AlphaSignal Capture** captura resultados do Bac Bo e Football Studio automaticamente e envia para o backend.
-
-1. Abra `chrome://extensions`
-2. Ative **Modo do desenvolvedor**
-3. Clique em **Carregar sem compactação**
-4. Selecione a pasta `Extensao AlphaSignal/extensao-dev`
-
-> A extensão detecta automaticamente qual jogo está aberto e exibe status ativo/inativo por jogo no popup.
+> Football Studio: captura de tela em desenvolvimento.
 
 ## API Endpoints
 

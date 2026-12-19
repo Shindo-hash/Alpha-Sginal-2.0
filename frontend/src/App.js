@@ -40,7 +40,7 @@ function App() {
     // Chamado toda vez que o login acontece de verdade (nunca em F5, já que
     // aí a sessão continua valenda e login() não é chamado de novo).
     // Sempre força cair na tela de seleção de jogo — mesmo que já tivesse
-    // escolhido um antes — assim o cliente sempre vê o aviso da extensão.
+    // escolhido um antes.
     localStorage.removeItem("alphasignal_game");
     setSelectedGame(null);
 

@@ -5,7 +5,7 @@ import api from "../lib/api"; // axios com token do Supabase anexado automaticam
 import { toast } from "sonner";
 import {
   Zap, LogOut, RotateCcw, ExternalLink, Volume2, VolumeX,
-  Activity, TrendingUp, AlertTriangle, Settings, ChevronRight, RefreshCw, CheckCircle2, Download, Clock, Camera,
+  Activity, TrendingUp, AlertTriangle, Settings, ChevronRight, RefreshCw, CheckCircle2, Clock, Camera,
 } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { Slider } from "../components/ui/slider";
@@ -1463,16 +1463,6 @@ export default function Dashboard() {
               <RefreshCw className="w-3 h-3" />
               <span className="hidden md:inline">Trocar jogo</span>
             </Button>
-
-            <a
-              href="/AlphaSignal-Capture.zip"
-              download
-              title="Baixar extensão de captura"
-              className="text-muted-foreground hover:text-player flex items-center justify-center"
-              data-testid="download-extension-link"
-            >
-              <Download className="w-5 h-5" />
-            </a>
 
             <Button
               variant="ghost"
