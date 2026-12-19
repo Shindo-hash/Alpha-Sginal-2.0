@@ -5,6 +5,7 @@ import os
 import logging
 from pathlib import Path
 from typing import List, Optional, Dict, Any
+import copy
 import random
 import time
 from datetime import datetime, timedelta, timezone
@@ -336,6 +337,10 @@ def new_user_state() -> Dict[str, Any]:
     return {
         # ---- Bac Bo ----
         "game_history": [],
+        "results_total": 0,     # quantos resultados valem (desfazer diminui)
+        "undo_count": 0,        # quantas vezes já desfez
+        "undone_total": 0,      # posição (results_total) do último resultado desfeito
+        "undo_snapshot": None,  # como estava tudo antes do último resultado
         "stats": {"wins": 0, "losses": 0, "total_signals": 0},
         "logs": [],
         "resolved_signals": [],
@@ -588,9 +593,9 @@ def _number_pull_raw(history: List[Dict], min_probability: float, window: Option
 
     def winning_number(r: Dict) -> Optional[int]:
         if r.get("winner") == "Player":
-            return r.get("player")
+            return r.get("player") or None  # 0 = número não lido
         if r.get("winner") == "Banker":
-            return r.get("banker")
+            return r.get("banker") or None
         return None
 
     current_number = winning_number(clean[-1])
@@ -951,11 +956,11 @@ def _number_tie_watch(history: List[Dict]) -> Optional[Dict[str, Any]]:
 
     def dice_number(r: Dict) -> Optional[int]:
         if r.get("winner") == "Player":
-            return r.get("player")
+            return r.get("player") or None  # 0 = número não lido
         if r.get("winner") == "Banker":
-            return r.get("banker")
+            return r.get("banker") or None
         if r.get("winner") == "Tie":
-            return r.get("player")  # empate: player == banker
+            return r.get("player") or None  # empate: player == banker
         return None
 
     current_number = dice_number(history[-1])
@@ -1245,6 +1250,7 @@ async def session_start(user: str = Depends(get_current_user)):
     state = get_state(user)
     now = time.time()
     state["game_history"] = []
+    state["undo_snapshot"] = None
     state["logs"] = []
     state["current_signal"] = None
     state["cooldown_results"] = 0
@@ -1280,6 +1286,7 @@ async def receive_historico(request: Request, user: str = Depends(get_current_us
     if len(history) > 150:
         history = history[-150:]
     state["game_history"] = history
+    state["undo_snapshot"] = None
 
     state["current_signal"] = None
     state["cooldown_results"] = 0
@@ -1311,6 +1318,8 @@ async def receive_resultado(request: Request, user: str = Depends(get_current_us
         "banker": data.get("banker", 0)
     }
 
+    state["undo_snapshot"] = copy.deepcopy({k: state[k] for k in UNDO_KEYS})
+    state["results_total"] += 1
     state["game_history"].append(new_result)
     if len(state["game_history"]) > 150:
         state["game_history"] = state["game_history"][-150:]
@@ -1328,6 +1337,46 @@ async def receive_resultado(request: Request, user: str = Depends(get_current_us
         "total": len(state["game_history"]),
         "analysis": analysis
     }
+
+
+# O que volta atrás quando um resultado é desfeito
+UNDO_KEYS = (
+    "game_history", "stats", "strategy_stats", "resolved_signals", "current_signal",
+    "signal_strategy_map", "last_signal_strategy", "current_tie_watch",
+    "tie_watch_registry", "cooldown_results", "active_strategy",
+)
+
+
+@api_router.post("/resultado/desfazer")
+async def undo_resultado(request: Request, user: str = Depends(get_current_user)):
+    """
+    Desfaz o ÚLTIMO resultado (rodada anulada na mesa, dado jogado de novo):
+    histórico, sinal, gale e placar voltam a ser o que eram antes dele.
+    """
+    data = await request.json()
+    state = get_state(user)
+    snapshot = state["undo_snapshot"]
+    last = state["game_history"][-1] if state["game_history"] else None
+    if not snapshot or not last or any(last.get(k) != data.get(k) for k in ("winner", "player", "banker")):
+        return {"success": False, "reason": "Esse não é o último resultado"}
+
+    strategy_now = state["active_strategy"]
+    state.update(snapshot)
+    if state["active_strategy"] != strategy_now:
+        # trocou de estratégia depois do resultado: mantém a escolha, descarta o sinal antigo
+        state["active_strategy"] = strategy_now
+        state["current_signal"] = None
+    state["undo_snapshot"] = None
+    state["undone_total"] = state["results_total"]
+    state["results_total"] -= 1
+    state["undo_count"] += 1
+    state["last_activity"] = time.time()
+    state["logs"].append({
+        "type": "result",
+        "message": f"↩️ Rodada desfeita: {last['winner']} (P:{last['player']} B:{last['banker']})",
+        "timestamp": "now"
+    })
+    return {"success": True, "total": len(state["game_history"])}
 
 
 @api_router.get("/state")
@@ -1361,6 +1410,9 @@ async def get_full_state(user: str = Depends(get_current_user)):
 
     return {
         "history": game_history[-150:],
+        "results_total": state["results_total"],
+        "undo_count": state["undo_count"],
+        "undone_total": state["undone_total"],
         "stats": state["stats"],
         "logs": state["logs"][-50:],
         "current_signal": state["current_signal"],
@@ -1636,6 +1688,7 @@ async def toggle_auto_select(request: Request, user: str = Depends(get_current_u
 async def reset_stats(user: str = Depends(get_current_user)):
     state = get_state(user)
 
+    state["undo_snapshot"] = None
     state["stats"] = {"wins": 0, "losses": 0, "total_signals": 0}
     state["strategy_stats"] = {
         "adaptive":      {"wins": 0, "losses": 0, "total": 0},
@@ -1894,6 +1947,11 @@ async def fs_get_state(user: str = Depends(get_current_user)):
         "session_token": state["fs_session_token"],
         "seq_min": state["fs_seq_min"],
     }
+
+
+@fs_router.get("/hourly-performance")
+async def fs_get_hourly_performance(days: int = 7, user: str = Depends(get_current_user)):
+    return await get_hourly_performance(game="fs", days=days, user=user)
 
 
 @fs_router.post("/strategy")

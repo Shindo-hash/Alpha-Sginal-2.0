@@ -75,6 +75,18 @@ npm start
 
 O frontend abre automaticamente em `http://localhost:3000`.
 
+## Captura de tela (Bac Bo)
+
+O Bac Bo é lido direto da tela, sem extensão:
+
+1. Abra a mesa numa guia e o dashboard em outra
+2. No dashboard, clique em **Compartilhar tela do jogo** e escolha a **guia** do jogo
+3. O histórico vem da grade; depois, cada resultado vem dos campos azul e vermelho do centro
+
+A grade continua conferindo os resultados. Rodada anulada na mesa é desfeita, com sinal, gale e placar.
+
+> Não use a captura de tela e a extensão ao mesmo tempo no Bac Bo: cada resultado entraria duas vezes.
+
 ## Extensão do Navegador
 
 A extensão **AlphaSignal Capture** captura resultados do Bac Bo e Football Studio automaticamente e envia para o backend.

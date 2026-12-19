@@ -14,6 +14,7 @@ import { ScrollArea } from "../components/ui/scroll-area";
 import { Switch } from "../components/ui/switch";
 import { Label } from "../components/ui/label";
 import { Input } from "../components/ui/input";
+import CapturePanel from "../components/CapturePanel";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "../components/ui/select";
@@ -29,7 +30,7 @@ const GAME_CONFIGS = {
   bacbo: {
     name: "Bac Bo",
     emoji: "🎲",
-    link: "https://apostando.games/casino/Evolution/GPKEVO_ed1d929364d67d15bcbb855b77fbf112",
+    link: "https://cassinao.com/category/live-casino?g_name=Bac+Bo&g_id=48162&g_device=2&g_providerName=Evolution&g_mode=real&g_type=liveCasino&g_launchId=25559&g_productId=311&g_status=ok",
     linkLabel: "Ir para Bac Bo",
     apiPrefix: "",           // /api/state, /api/historico...
     // Mapeamento winner → aparência
@@ -51,7 +52,7 @@ const GAME_CONFIGS = {
   football_studio: {
     name: "Football Studio",
     emoji: "⚽",
-    link: "https://apostando.games/casino/Evolution/GPKEVO_479700aae513a348910d934e9595093f",
+    link: "https://cassinao.com",
     linkLabel: "Ir para Football Studio",
     apiPrefix: "/fs",        // /api/fs/state, /api/fs/historico...
     getOutcome: (winner) => {
@@ -229,7 +230,7 @@ const BigRoad = memo(({ history, gc }) => {
   }, [cells, hoveredValue, isFS]);
 
   if (history.length === 0) {
-    return <p className="text-muted-foreground text-sm py-4">Aguardando resultados da extensão...</p>;
+    return <p className="text-muted-foreground text-sm py-4">Aguardando resultados do jogo...</p>;
   }
 
   return (
@@ -289,8 +290,8 @@ const BigRoad = memo(({ history, gc }) => {
               return (
                 <div key={rowIdx} style={{ width: 28, height: 28 }}>
                   <div
-                    title={`${cell.winner}: ${cell.value}`}
-                    onMouseEnter={() => !isFS && setHoveredValue(cell.value)}
+                    title={`${cell.winner}: ${cell.value || "número não lido"}`}
+                    onMouseEnter={() => !isFS && setHoveredValue(cell.value || null)}
                     onMouseLeave={() => !isFS && setHoveredValue(null)}
                     style={{
                       width: 27, height: 27,
@@ -303,7 +304,7 @@ const BigRoad = memo(({ history, gc }) => {
                       cursor: "pointer",
                     }}
                   >
-                    {cell.value}
+                    {cell.value || "–"}
                   </div>
                 </div>
               );
@@ -1076,6 +1077,9 @@ export default function Dashboard() {
   const sessionTokenRef = useRef(null);
   const lastHistoryLenRef = useRef(0);
   const lastResultKeyRef = useRef(null);
+  const lastTotalRef = useRef(null);   // results_total já processado
+  const lastUndoRef = useRef(null);    // undo_count já processado
+  const beforeLastRef = useRef(null);  // sinal/gale de antes do último resultado
   const soundEnabledRef = useRef(soundEnabled);
   useEffect(() => { soundEnabledRef.current = soundEnabled; }, [soundEnabled]);
   const pendingTieWatchRef = useRef(null); // resolve localmente, nunca conta no placar
@@ -1111,16 +1115,38 @@ export default function Dashboard() {
       const lastResult = newState.history[newState.history.length - 1];
       const lastResultKey = lastResult ? `${lastResult.winner}_${lastResult.player ?? lastResult.casa ?? 0}_${lastResult.banker ?? lastResult.visitante ?? 0}` : null;
       const atLimit = newLen === MAX_HISTORY && prevLen === MAX_HISTORY;
-      const hasNewResult = atLimit
+      let hasNewResult = atLimit
         ? (lastResultKey !== lastResultKeyRef.current)
         : (newLen > prevLen);
+      let newResults = !hasNewResult ? [] : atLimit ? [lastResult] : newState.history.slice(prevLen);
+
+      // O servidor conta os resultados: acerta mesmo com duas rodadas iguais
+      // seguidas no limite de 150, e sabe quando um foi desfeito.
+      if (typeof newState.results_total === "number") {
+        const total = newState.results_total;
+        let seen = lastTotalRef.current ?? total;
+        if (lastUndoRef.current !== null && newState.undo_count !== lastUndoRef.current && seen >= newState.undone_total) {
+          const before = beforeLastRef.current;
+          const ok = before && before.total === newState.undone_total;
+          pendingSignalRef.current = ok ? before.pending : null;
+          galeRef.current = ok ? before.gale : 0;
+          setGaleDisplay(galeRef.current);
+          pendingTieWatchRef.current = ok ? before.tieWatch : null;
+          seen = newState.undone_total - 1;
+        }
+        const count = Math.max(0, Math.min(total - seen, newLen));
+        newResults = count ? newState.history.slice(-count) : [];
+        hasNewResult = count > 0;
+        if (hasNewResult) {
+          beforeLastRef.current = {
+            total, pending: pendingSignalRef.current, gale: galeRef.current, tieWatch: pendingTieWatchRef.current,
+          };
+        }
+        lastTotalRef.current = total;
+        lastUndoRef.current = newState.undo_count;
+      }
 
       if (hasNewResult && pendingSignalRef.current) {
-        // Quando no limite, o resultado novo é sempre o último
-        const newResults = atLimit
-          ? [lastResult]
-          : newState.history.slice(prevLen);
-
         for (const result of newResults) {
           if (!pendingSignalRef.current) break;
           const pending = pendingSignalRef.current;
@@ -1197,7 +1223,6 @@ export default function Dashboard() {
       if (!isFS && tieWatchEnabledRef.current) {
         if (hasNewResult && pendingTieWatchRef.current) {
           const pendingTW = pendingTieWatchRef.current;
-          const newResults = atLimit ? [lastResult] : newState.history.slice(prevLen);
           const deuTie = newResults.some(r => r.winner === "Tie");
           const multiplier = getTieMultiplier(pendingTW.number);
           pendingTieWatchRef.current = null;
@@ -1480,6 +1505,8 @@ export default function Dashboard() {
             <span className="text-tie text-sm">{state.drift.message}</span>
           </div>
         )}
+
+        {gc.apiPrefix === "" && <CapturePanel apiBase={API_GAME} />}
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
           {/* Left */}

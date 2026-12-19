@@ -57,7 +57,9 @@ function App() {
   };
 
   const selectGame = (game) => {
-    localStorage.setItem("alphasignal_game", game);
+    // "Trocar jogo" chama com null — setItem gravaria o texto "null"
+    if (game) localStorage.setItem("alphasignal_game", game);
+    else localStorage.removeItem("alphasignal_game");
     setSelectedGame(game);
   };
 
