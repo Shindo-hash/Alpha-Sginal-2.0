@@ -1907,7 +1907,7 @@ async def fs_receive_resultado(request: Request, user: str = Depends(get_current
     state["fs_game_history"].append(new_result)
     if len(state["fs_game_history"]) > 150:
         state["fs_game_history"] = state["fs_game_history"][-150:]
-    state["fs_logs"].append({"type": "result", "message": f"FS Resultado: {w}", "timestamp": "now"})
+    state["fs_logs"].append({"type": "result", "message": f"FS Resultado: {_fs_translate_signal(new_result['winner'])}", "timestamp": "now"})
     # Resultado atrasado com outro logo atrás: um sinal dado aqui já nasceria vencido
     analysis = None if data.get("more") else await fs_run_analysis(state)
     return {"success": True, "total": len(state["fs_game_history"]), "analysis": analysis}
