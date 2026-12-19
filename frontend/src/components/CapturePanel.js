@@ -5,6 +5,7 @@ import { Button } from "./ui/button";
 import api from "../lib/api";
 import { createEngine } from "../lib/captureEngine";
 import { createFootballEngine } from "../lib/footballEngine";
+import { recordEvent } from "../lib/edge";
 import { readTotalNumber, stopOcr } from "../lib/ocr";
 import templates from "../lib/gridTemplates.json";
 
@@ -48,6 +49,7 @@ export default function CapturePanel({ apiBase, football = false, labels }) {
   useEffect(() => stop, [stop]);
 
   const handleEvent = useCallback(async (ev) => {
+    if (football) recordEvent("fs", ev);
     const name = ev.winner && labels[ev.winner.toLowerCase()];
     const score = ev.player || ev.banker ? ` (${ev.player} x ${ev.banker})` : "";
     try {
@@ -81,7 +83,7 @@ export default function CapturePanel({ apiBase, football = false, labels }) {
     } catch (e) {
       toast.error("Falha ao enviar resultado pro servidor.");
     }
-  }, [apiBase, labels]);
+  }, [apiBase, football, labels]);
 
   const tick = useCallback(async () => {
     if (busyRef.current || !engineRef.current) return;

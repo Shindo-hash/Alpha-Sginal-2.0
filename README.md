@@ -90,6 +90,8 @@ A grade continua conferindo os resultados. Rodada anulada na mesa é desfeita, c
 
 Funciona do mesmo jeito. A grade (C, V e E) dá o histórico dos últimos 27 resultados e também os novos, então deixe ela visível. O histórico do app é um espelho dela: quando a mesa zera a grade, ele zera junto. Se algo cobrir a grade, os resultados perdidos entram em ordem quando ela voltar.
 
+O quadro abaixo do sinal confere os sinais com os resultados reais, gravados no navegador (`src/lib/edge.js`). Só confirma quando eles provam mais de 52% de acerto pro lado, que é o mínimo pra empatar com a casa; numa mesa justa, não confirma.
+
 ## API Endpoints
 
 ### Bac Bo

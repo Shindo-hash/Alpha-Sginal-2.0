@@ -15,6 +15,7 @@ import { Switch } from "../components/ui/switch";
 import { Label } from "../components/ui/label";
 import { Input } from "../components/ui/input";
 import CapturePanel from "../components/CapturePanel";
+import SignalCheck from "../components/SignalCheck";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "../components/ui/select";
@@ -1624,6 +1625,10 @@ export default function Dashboard() {
               galeCount={galeDisplay}
               gc={gc}
             />
+
+            {isFS && (
+              <SignalCheck game="fs" signal={state.current_signal} labels={gc.labels} version={`${state.results_total}:${state.undo_count}:${state.history.length}`} />
+            )}
 
             {!isFS && (
               <div className="glass rounded-lg p-3 flex items-center justify-between" data-testid="tie-watch-toggle">
