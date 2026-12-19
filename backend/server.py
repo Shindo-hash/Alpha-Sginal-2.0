@@ -1310,6 +1310,27 @@ async def receive_historico(request: Request, user: str = Depends(get_current_us
     }
 
 
+@api_router.post("/historico/espelhar")
+async def mirror_historico(request: Request, user: str = Depends(get_current_user)):
+    """
+    Deixa o histórico igual à grade da mesa (ela descarta as colunas antigas quando
+    enche) sem mexer em sinal, gale nem placar. Só vale se o final for o mesmo.
+    """
+    data = await request.json()
+    state = get_state(user)
+    old = state["game_history"]
+    new = [
+        {"winner": r.get("winner", ""), "player": r.get("player", 0), "banker": r.get("banker", 0)}
+        for r in data.get("resultados", [])
+    ][-150:]
+    common = min(len(old), len(new))
+    if not common or any(old[-i]["winner"] != new[-i]["winner"] for i in range(1, common + 1)):
+        return {"success": False, "reason": "A grade não bate com o histórico"}
+    # o que já foi lido pelo centro tem os dois números: continua valendo
+    state["game_history"] = new[:len(new) - common] + old[len(old) - common:]
+    return {"success": True, "total": len(state["game_history"])}
+
+
 @api_router.post("/resultado")
 async def receive_resultado(request: Request, user: str = Depends(get_current_user)):
     data = await request.json()
@@ -1905,8 +1926,10 @@ async def fs_receive_resultado(request: Request, user: str = Depends(get_current
     state["fs_undo_snapshot"] = copy.deepcopy({k: state[k] for k in FS_UNDO_KEYS})
     state["fs_results_total"] += 1
     state["fs_game_history"].append(new_result)
-    if len(state["fs_game_history"]) > 150:
-        state["fs_game_history"] = state["fs_game_history"][-150:]
+    # O histórico fica do tamanho da grade da mesa (27 etiquetas)
+    size = data.get("size")
+    size = min(150, size) if isinstance(size, int) and size > 0 else 150
+    state["fs_game_history"] = state["fs_game_history"][-size:]
     state["fs_logs"].append({"type": "result", "message": f"FS Resultado: {_fs_translate_signal(new_result['winner'])}", "timestamp": "now"})
     # Resultado atrasado com outro logo atrás: um sinal dado aqui já nasceria vencido
     analysis = None if data.get("more") else await fs_run_analysis(state)

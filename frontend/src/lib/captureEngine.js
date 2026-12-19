@@ -16,6 +16,7 @@ const VOID_GRID_READS = 5;
 const HOLD_SAMPLES = 3;       // rodadas pra aprender quanto o resultado costuma ficar na tela
 const CONFIDENT_MARGIN = 1; // folga mínima pra confiar no número da bolinha
 const MIN_CELLS = 3;
+const MAX_HISTORY = 150;      // limite do servidor
 const MIN_DETECT_CELLS = 12;
 const RESYNC_FRAMES = 7;      // leituras iguais seguidas pra aceitar que a grade mudou mesmo
 const COVERED_FRAMES = 8;     // frames sem grade até avisar
@@ -87,6 +88,8 @@ export function createEngine({ templates, readNumber } = {}) {
   let goneSince = null;
   let pendingCell = null;     // bolinha nova que o centro ainda não leu
   let holds = [];             // quanto tempo cada resultado ficou na tela
+  let sent = 0;               // tamanho do histórico no servidor
+  let sentBefore = 0;
 
   let events = [];
 
@@ -111,6 +114,8 @@ export function createEngine({ templates, readNumber } = {}) {
   }
 
   function emit(winner, totals, number) {
+    sentBefore = sent;
+    sent = Math.min(MAX_HISTORY, sent + 1);
     if (totals) {
       events.push({ type: "result", winner, player: totals.player, banker: totals.banker, doubtful: false });
     } else {
@@ -130,6 +135,7 @@ export function createEngine({ templates, readNumber } = {}) {
   function loadHistory(img, winners) {
     const { sequence } = readGridAt(img, lat, templates);
     events.push({ type: "history", resultados: buildHistory(sequence, templates) });
+    sent = Math.min(MAX_HISTORY, sequence.length);
     base = winners;
     open = [];
     missing = 0;
@@ -141,6 +147,7 @@ export function createEngine({ templates, readNumber } = {}) {
   // depois, entra de novo pela grade.
   function voidLast(reason) {
     const last = open.pop();
+    sent = sentBefore;
     events.push({ type: "undo", winner: last.winner, player: last.player, banker: last.banker, reason });
     missing = 0;
     if (episode && episode.shown === last) { episode.shown = null; episode.blocked = true; }
@@ -180,7 +187,17 @@ export function createEngine({ templates, readNumber } = {}) {
       if (sameCount >= RESYNC_FRAMES) { loadHistory(img, winners); return true; }
       return false;
     }
-    if (fresh.length === 0) { missing = open.length ? missing + 1 : 0; return true; }
+    if (fresh.length === 0) {
+      missing = open.length ? missing + 1 : 0;
+      // A mesa tira as colunas antigas quando a grade enche: o histórico acompanha.
+      if (!open.length && !pendingCell && sameCount >= RESYNC_FRAMES && sent !== Math.min(MAX_HISTORY, winners.length)) {
+        const { sequence } = readGridAt(img, lat, templates);
+        events.push({ type: "mirror", resultados: buildHistory(sequence, templates) });
+        sent = Math.min(MAX_HISTORY, sequence.length);
+        base = winners;
+      }
+      return true;
+    }
     if (sameCount < 2) return true; // 2 leituras iguais = não é animação
 
     const n = Math.min(fresh.length, open.length);
@@ -328,7 +345,7 @@ export function createEngine({ templates, readNumber } = {}) {
 // Monta o histórico inicial (até 150). Cor sempre; número só quando o template
 // tem folga (senão 0, que é "não sei" e não polui as estratégias de número).
 function buildHistory(cells, templates) {
-  return cells.slice(-150).map((s) => {
+  return cells.slice(-MAX_HISTORY).map((s) => {
     const n = templates ? confident(s) : 0;
     // o backend só usa o número do lado vencedor; no Tie usa o do player
     return { winner: s.winner, player: s.winner === "Banker" ? 0 : n, banker: s.winner === "Banker" ? n : 0 };

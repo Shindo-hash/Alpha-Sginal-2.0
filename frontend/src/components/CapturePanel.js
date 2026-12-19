@@ -54,8 +54,10 @@ export default function CapturePanel({ apiBase, football = false, labels }) {
       if (ev.type === "history") {
         await api.post(`${apiBase}/historico`, { resultados: ev.resultados });
         setInfo(`Histórico carregado (${ev.resultados.length} resultados)`);
+      } else if (ev.type === "mirror") {
+        await api.post(`${apiBase}/historico/espelhar`, { resultados: ev.resultados });
       } else if (ev.type === "result") {
-        await api.post(`${apiBase}/resultado`, { winner: ev.winner, player: ev.player, banker: ev.banker, more: !!ev.more });
+        await api.post(`${apiBase}/resultado`, { winner: ev.winner, player: ev.player, banker: ev.banker, more: !!ev.more, size: ev.size });
         if (ev.doubtful) toast.warning(`Resultado lido sem o total (${ev.reason}). Entrou só a cor.`);
         setInfo(`Último: ${name}${score}`);
       } else if (ev.type === "undo") {

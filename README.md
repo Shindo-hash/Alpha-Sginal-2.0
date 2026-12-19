@@ -88,7 +88,7 @@ A grade continua conferindo os resultados. Rodada anulada na mesa é desfeita, c
 
 ### Football Studio
 
-Funciona do mesmo jeito. A grade (C, V e E) dá o histórico dos últimos 27 resultados e também os novos, então deixe ela visível. Se algo cobrir a grade, os resultados perdidos entram em ordem quando ela voltar.
+Funciona do mesmo jeito. A grade (C, V e E) dá o histórico dos últimos 27 resultados e também os novos, então deixe ela visível. O histórico do app é um espelho dela: quando a mesa zera a grade, ele zera junto. Se algo cobrir a grade, os resultados perdidos entram em ordem quando ela voltar.
 
 ## API Endpoints
 

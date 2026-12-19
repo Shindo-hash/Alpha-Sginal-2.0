@@ -171,7 +171,6 @@ const playSound = (type) => {
 // ============================================================
 const BigRoad = memo(({ history, gc }) => {
   const ROWS = 6;
-  const isFS = !!gc.apiPrefix;
   const [hoveredValue, setHoveredValue] = useState(null);
 
   // Só recalcula as bolinhas quando o histórico realmente muda (não a cada poll de 500ms)
@@ -179,53 +178,35 @@ const BigRoad = memo(({ history, gc }) => {
     const cells = [];
     history.forEach((result) => {
       const outcome = gc.getOutcome(result.winner);
-      const isTie = outcome === "tie" || outcome === "empate";
-
-      if (isTie) {
-        if (isFS) {
-          cells.push({ winner: result.winner, outcome, value: "E", count: 1 });
-        } else {
-          const val = result.player ?? 0;
-          cells.push({ winner: result.winner, outcome, value: val, count: 1 });
-        }
-      } else {
-        let value;
-        if (isFS) {
-          value = (outcome === "visitante") ? "V" : "C";
-        } else {
-          value = (outcome === "player")
-            ? (result.player ?? 0)
-            : (result.banker ?? 0);
-        }
-        cells.push({ winner: result.winner, outcome, value, count: 1 });
-      }
+      const value = (outcome === "banker" ? result.banker : result.player) ?? 0;
+      cells.push({ winner: result.winner, outcome, value });
     });
 
     const totalCols = Math.ceil(cells.length / ROWS);
     const grid = Array.from({ length: totalCols }, (_, c) => cells.slice(c * ROWS, c * ROWS + ROWS));
     return { cells, grid, lastCellIdx: cells.length - 1 };
-  }, [history, isFS, gc]);
+  }, [history, gc]);
 
   // Highlight de "puxada": passa o mouse num número e ilumina todas as outras
   // vezes que ele saiu (dourado) + o resultado que veio logo depois de cada uma.
   // Também memoizado — só recalcula quando muda o número passado no mouse ou o histórico.
   const { sourceIdx, pulledCounts, totalPulls } = useMemo(() => {
     const sourceIdx = new Set();
-    const pulledCounts = { player: 0, banker: 0, tie: 0, empate: 0 };
-    if (hoveredValue !== null && !isFS) {
+    const pulledCounts = { player: 0, banker: 0, tie: 0 };
+    if (hoveredValue !== null) {
       cells.forEach((c, i) => {
         if (c.value === hoveredValue) {
           sourceIdx.add(i);
           const next = cells[i + 1];
           if (next) {
-            pulledCounts[next.outcome] = (pulledCounts[next.outcome] || 0) + 1;
+            pulledCounts[next.outcome] = pulledCounts[next.outcome] + 1;
           }
         }
       });
     }
-    const totalPulls = pulledCounts.player + pulledCounts.banker + (pulledCounts.tie || 0) + (pulledCounts.empate || 0);
+    const totalPulls = pulledCounts.player + pulledCounts.banker + pulledCounts.tie;
     return { sourceIdx, pulledCounts, totalPulls };
-  }, [cells, hoveredValue, isFS]);
+  }, [cells, hoveredValue]);
 
   if (history.length === 0) {
     return <p className="text-muted-foreground text-sm py-4">Aguardando resultados do jogo...</p>;
@@ -233,7 +214,6 @@ const BigRoad = memo(({ history, gc }) => {
 
   return (
     <div data-testid="history-grid">
-      {!isFS && (
         <p className="text-xs text-muted-foreground mb-2 h-4 truncate">
           {hoveredValue !== null && sourceIdx.size > 0 ? (
             <>
@@ -241,7 +221,7 @@ const BigRoad = memo(({ history, gc }) => {
               {totalPulls > 0 && (
                 <> → puxou <span className="text-player font-semibold">{pulledCounts.player || 0}x Player</span>,{" "}
                 <span className="text-banker font-semibold">{pulledCounts.banker || 0}x Banker</span>
-                {(pulledCounts.tie || pulledCounts.empate) ? <>, <span className="text-tie font-semibold">{(pulledCounts.tie || 0) + (pulledCounts.empate || 0)}x Empate</span></> : null}
+                {pulledCounts.tie ? <>, <span className="text-tie font-semibold">{pulledCounts.tie}x Empate</span></> : null}
                 </>
               )}
             </>
@@ -249,7 +229,6 @@ const BigRoad = memo(({ history, gc }) => {
             <>&nbsp;</>
           )}
         </p>
-      )}
       <div className="overflow-x-auto">
       <div className="inline-flex gap-px" style={{ background: "rgba(255,255,255,0.03)", borderRadius: 6, padding: 3 }}>
         {grid.map((col, colIdx) => (
@@ -258,39 +237,16 @@ const BigRoad = memo(({ history, gc }) => {
               const cell = col[rowIdx];
               const globalIdx = colIdx * ROWS + rowIdx;
               const isLatest = globalIdx === lastCellIdx;
-              if (!cell) return <div key={rowIdx} style={{ width: isFS ? 26 : 28, height: 28 }} />;
+              if (!cell) return <div key={rowIdx} style={{ width: 28, height: 28 }} />;
               const style = OUTCOME_STYLES[cell.outcome] || OUTCOME_STYLES.tie;
-
-              if (isFS) {
-                // Football Studio: retângulo igual ao jogo
-                return (
-                  <div key={rowIdx} style={{ width: 26, height: 28 }}>
-                    <div
-                      title={cell.winner}
-                      style={{
-                        width: 25, height: 27,
-                        borderRadius: 4,
-                        display: "flex", alignItems: "center", justifyContent: "center",
-                        fontWeight: "bold", fontSize: 11, color: "#fff",
-                        background: style.bg,
-                        border: `1.5px solid ${style.border}`,
-                        boxShadow: isLatest ? `0 0 6px ${style.glow}` : "none",
-                        letterSpacing: 0,
-                      }}
-                    >
-                      {cell.value}
-                    </div>
-                  </div>
-                );
-              }
 
               // BacBo: círculo com placar
               return (
                 <div key={rowIdx} style={{ width: 28, height: 28 }}>
                   <div
                     title={`${cell.winner}: ${cell.value || "número não lido"}`}
-                    onMouseEnter={() => !isFS && setHoveredValue(cell.value || null)}
-                    onMouseLeave={() => !isFS && setHoveredValue(null)}
+                    onMouseEnter={() => setHoveredValue(cell.value || null)}
+                    onMouseLeave={() => setHoveredValue(null)}
                     style={{
                       width: 27, height: 27,
                       borderRadius: "50%",
@@ -311,6 +267,37 @@ const BigRoad = memo(({ history, gc }) => {
         ))}
       </div>
       </div>
+    </div>
+  );
+});
+
+// ============================================================
+// FootballGrid — igual à grade da mesa: 3 x 9, o mais novo em cima à esquerda
+// ============================================================
+const FootballGrid = memo(({ history, gc }) => {
+  if (history.length === 0) {
+    return <p className="text-muted-foreground text-sm py-4">Aguardando resultados do jogo...</p>;
+  }
+  return (
+    <div className="grid gap-1 max-w-md" style={{ gridTemplateColumns: "repeat(9, minmax(0, 1fr))" }} data-testid="history-grid">
+      {history.slice(-27).reverse().map((result, i) => {
+        const style = OUTCOME_STYLES[gc.getOutcome(result.winner)];
+        const key = result.winner.toLowerCase();
+        return (
+          <div
+            key={i}
+            title={gc.labels[key]}
+            className="h-7 flex items-center justify-center rounded text-xs font-bold text-white"
+            style={{
+              background: style.bg,
+              border: `1.5px solid ${style.border}`,
+              boxShadow: i === 0 ? `0 0 8px ${style.glow}` : "none",
+            }}
+          >
+            {gc.shortLabels[key]}
+          </div>
+        );
+      })}
     </div>
   );
 });
@@ -1504,11 +1491,11 @@ export default function Dashboard() {
               <div className="flex items-center justify-between mb-3">
                 <h2 className="font-heading font-semibold text-lg flex items-center gap-2">
                   <Activity className="w-5 h-5 text-player" />
-                  Histórico ({state.history.length}/150)
+                  Histórico ({state.history.length})
                 </h2>
               </div>
               <div className="overflow-x-auto py-1">
-                <BigRoad history={state.history} gc={gc} />
+                {isFS ? <FootballGrid history={state.history} gc={gc} /> : <BigRoad history={state.history} gc={gc} />}
               </div>
             </div>
 
