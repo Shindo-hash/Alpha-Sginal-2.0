@@ -153,6 +153,17 @@ const playSound = (type) => {
       oscillator.start();
       oscillator.stop(audioContext.currentTime + 0.15);
       break;
+    case "alert":
+      // Mesa parada: três bipes graves
+      oscillator.type = "square";
+      oscillator.frequency.setValueAtTime(330, audioContext.currentTime);
+      [0, 0.4, 0.8].forEach((t) => {
+        gainNode.gain.setValueAtTime(0.2, audioContext.currentTime + t);
+        gainNode.gain.setValueAtTime(0, audioContext.currentTime + t + 0.25);
+      });
+      oscillator.start();
+      oscillator.stop(audioContext.currentTime + 1.1);
+      break;
     case "tie_watch":
       // Som próprio do Empate Seco: dois bipes curtos e agudos (diferente do win normal)
       oscillator.frequency.setValueAtTime(1046.5, audioContext.currentTime);
@@ -1068,6 +1079,7 @@ export default function Dashboard() {
   const beforeLastRef = useRef(null);  // sinal/gale de antes do último resultado
   const soundEnabledRef = useRef(soundEnabled);
   useEffect(() => { soundEnabledRef.current = soundEnabled; }, [soundEnabled]);
+  const alertStalled = useCallback(() => { if (soundEnabledRef.current) playSound("alert"); }, []);
   const pendingTieWatchRef = useRef(null); // resolve localmente, nunca conta no placar
 
   const sendFeedback = useCallback(async (signalId, result, extra = {}) => {
@@ -1482,7 +1494,7 @@ export default function Dashboard() {
           </div>
         )}
 
-        <CapturePanel key={API_GAME} apiBase={API_GAME} football={isFS} labels={gc.labels} />
+        <CapturePanel key={API_GAME} apiBase={API_GAME} football={isFS} labels={gc.labels} onAlert={alertStalled} />
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
           {/* Left */}

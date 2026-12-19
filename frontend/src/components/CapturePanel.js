@@ -10,6 +10,7 @@ import { readTotalNumber, stopOcr } from "../lib/ocr";
 import templates from "../lib/gridTemplates.json";
 
 const TICK_MS = 400;
+const STALL_MS = 180000; // sem resultado por esse tempo = mesa parada ou sessão caída
 
 // Timer num Web Worker: abas em segundo plano seguram setInterval da página
 // (1x/segundo ou pior); o timer do worker não sofre isso.
@@ -26,7 +27,7 @@ function createTicker(onTick) {
 
 // Compartilha a tela/janela do jogo e manda os resultados lidos pro backend.
 // apiBase = `${API}${apiPrefix}`; labels = nomes dos resultados na tela.
-export default function CapturePanel({ apiBase, football = false, labels }) {
+export default function CapturePanel({ apiBase, football = false, labels, onAlert }) {
   const [status, setStatus] = useState("idle"); // idle | running | covered | lost
   const [info, setInfo] = useState("");
   const videoRef = useRef(null);
@@ -35,6 +36,8 @@ export default function CapturePanel({ apiBase, football = false, labels }) {
   const tickerRef = useRef(null);
   const engineRef = useRef(null);
   const busyRef = useRef(false);
+  const lastResultRef = useRef(0);  // último resultado (ou último aviso)
+  const [stalled, setStalled] = useState(false);
 
   const stop = useCallback(() => {
     if (tickerRef.current) { tickerRef.current.stop(); tickerRef.current = null; }
@@ -44,12 +47,17 @@ export default function CapturePanel({ apiBase, football = false, labels }) {
     stopOcr();
     setStatus("idle");
     setInfo("");
+    setStalled(false);
   }, []);
 
   useEffect(() => stop, [stop]);
 
   const handleEvent = useCallback(async (ev) => {
     if (football) recordEvent("fs", ev);
+    if (ev.type === "result" || ev.type === "history") {
+      lastResultRef.current = performance.now();
+      setStalled(false);
+    }
     const name = ev.winner && labels[ev.winner.toLowerCase()];
     const score = ev.player || ev.banker ? ` (${ev.player} x ${ev.banker})` : "";
     try {
@@ -87,6 +95,12 @@ export default function CapturePanel({ apiBase, football = false, labels }) {
 
   const tick = useCallback(async () => {
     if (busyRef.current || !engineRef.current) return;
+    if (performance.now() - lastResultRef.current > STALL_MS) {
+      lastResultRef.current = performance.now(); // avisa de novo se continuar parada
+      setStalled(true);
+      toast.error("Mesa parada há 3 minutos. Confira a guia do jogo: pode ter caído por inatividade.", { duration: 30000 });
+      if (onAlert) onAlert();
+    }
     const video = videoRef.current;
     const canvas = canvasRef.current;
     if (!video || !canvas || video.readyState < 2 || !video.videoWidth) return;
@@ -104,7 +118,10 @@ export default function CapturePanel({ apiBase, football = false, labels }) {
     } finally {
       busyRef.current = false;
     }
-  }, [handleEvent]);
+  }, [handleEvent, onAlert]);
+
+  const tickRef = useRef(tick); // o timer usa sempre a versão atual
+  useEffect(() => { tickRef.current = tick; }, [tick]);
 
   const start = async () => {
     try {
@@ -122,7 +139,8 @@ export default function CapturePanel({ apiBase, football = false, labels }) {
       await api.post(`${apiBase}/historico`, { resultados: [] }).catch(() => {});
       if (streamRef.current !== stream) return; // parou enquanto limpava
       engineRef.current = football ? createFootballEngine() : createEngine({ templates, readNumber: readTotalNumber });
-      tickerRef.current = createTicker(tick);
+      lastResultRef.current = performance.now();
+      tickerRef.current = createTicker(() => tickRef.current());
       tickerRef.current.start(TICK_MS);
     } catch (e) {
       if (e && e.name !== "NotAllowedError") toast.error("Não consegui iniciar o compartilhamento.");
@@ -144,11 +162,12 @@ export default function CapturePanel({ apiBase, football = false, labels }) {
           <Monitor className="w-4 h-4" /> Compartilhar tela do jogo
         </Button>
       )}
-      <span className={`text-xs ${status === "lost" ? "text-tie" : "text-muted-foreground"}`}>
-        {status === "idle" && "Captura desligada"}
-        {status === "running" && (info || "Lendo...")}
-        {status === "covered" && `Grade coberta — lendo pelo centro${info ? ` · ${info}` : ""}`}
-        {status === "lost" && "Grade não encontrada — feche o aviso que está na frente dela"}
+      <span className={`text-xs ${status === "lost" || stalled ? "text-tie" : "text-muted-foreground"}`}>
+        {stalled && "Mesa parada — confira a guia do jogo"}
+        {!stalled && status === "idle" && "Captura desligada"}
+        {!stalled && status === "running" && (info || "Lendo...")}
+        {!stalled && status === "covered" && `Grade coberta — lendo pelo centro${info ? ` · ${info}` : ""}`}
+        {!stalled && status === "lost" && "Grade não encontrada — feche o aviso que está na frente dela"}
       </span>
     </div>
   );
