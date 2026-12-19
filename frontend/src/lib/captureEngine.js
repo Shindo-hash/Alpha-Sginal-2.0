@@ -14,7 +14,7 @@ const CELL_WAIT_MS = 3500;    // bolinha nova sem total: espera isso e usa o nú
 const VOID_GRID_MS = 6000;    // apostas reabriram e a grade não ganhou a bolinha = rodada anulada
 const VOID_GRID_READS = 5;
 const HOLD_SAMPLES = 3;       // rodadas pra aprender quanto o resultado costuma ficar na tela
-export const CONFIDENT_MARGIN = 1; // folga mínima pra confiar no número da bolinha
+const CONFIDENT_MARGIN = 1; // folga mínima pra confiar no número da bolinha
 const MIN_CELLS = 3;
 const MIN_DETECT_CELLS = 12;
 const RESYNC_FRAMES = 7;      // leituras iguais seguidas pra aceitar que a grade mudou mesmo
@@ -327,7 +327,7 @@ export function createEngine({ templates, readNumber } = {}) {
 
 // Monta o histórico inicial (até 150). Cor sempre; número só quando o template
 // tem folga (senão 0, que é "não sei" e não polui as estratégias de número).
-export function buildHistory(cells, templates) {
+function buildHistory(cells, templates) {
   return cells.slice(-150).map((s) => {
     const n = templates ? confident(s) : 0;
     // o backend só usa o número do lado vencedor; no Tie usa o do player

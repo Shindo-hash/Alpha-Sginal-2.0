@@ -28,7 +28,7 @@ const TOTALS_BOX_REF = {
 };
 
 // 0 = nada, 1 = azul, 2 = vermelho, 3 = dourado
-export function classifyPixel(r, g, b, minSat = 0.5) {
+function classifyPixel(r, g, b, minSat = 0.5) {
   const max = Math.max(r, g, b);
   const min = Math.min(r, g, b);
   if (max < 110) return 0;
@@ -266,28 +266,9 @@ export function detectLattice(img) {
 // ---------------------------------------------------------------------------
 // 3) Lê cada célula: está preenchida? cor? número?
 // ---------------------------------------------------------------------------
-function sampleMin(img, x, y) {
-  // canal mínimo (RGB) com interpolação bilinear: dígito branco = alto, fundo colorido = baixo
-  const { data, width: W, height: H } = img;
-  const fx = Math.min(Math.max(x, 0), W - 1.001); // coordenadas em índice de pixel (centro do pixel i = i)
-  const fy = Math.min(Math.max(y, 0), H - 1.001);
-  const x1 = Math.floor(fx), y1 = Math.floor(fy);
-  const ax = fx - x1, ay = fy - y1;
-  const m = (xx, yy) => {
-    const p = (yy * W + xx) * 4;
-    return Math.min(data[p], data[p + 1], data[p + 2]);
-  };
-  return (
-    m(x1, y1) * (1 - ax) * (1 - ay) +
-    m(x1 + 1, y1) * ax * (1 - ay) +
-    m(x1, y1 + 1) * (1 - ax) * ay +
-    m(x1 + 1, y1 + 1) * ax * ay
-  );
-}
-
 // Desenho do número: FEATURE_N x FEATURE_N pontos do miolo da bolinha, com brilho e contraste
 // normalizados (assim a cor da bolinha não interfere).
-export function cellFeature(img, cx, cy, p) {
+function cellFeature(img, cx, cy, p) {
   const { data, width: W, height: H } = img;
   const hw = 0.35 * p, n = FEATURE_N * FEATURE_N;
   const v = new Float64Array(n);
@@ -415,7 +396,7 @@ function completeGrid(img, lat) {
 // Ajuste fino: um erro de 0,1 px no espaçamento vira 2-3 px na última coluna e
 // corta o número. Mede o centro real de cada bolinha e refaz a conta (mínimos
 // quadrados), começando pelas primeiras colunas, onde o desvio ainda é pequeno.
-export function refineGrid(img, lat) {
+function refineGrid(img, lat) {
   const { data, width: W, height: H } = img;
   let { p, x0, y0 } = lat;
   const steps = [...[3, 5, 8, 12, 17].filter((n) => n < lat.cols), lat.cols, lat.cols];
@@ -507,13 +488,6 @@ export function readGridAt(img, lat, templates) {
     }
   }
   return { ok: true, pitch: lat.p, cols: lat.cols, rows: lat.rows, x0: lat.x0, y0: lat.y0, sequence };
-}
-
-// Detecta a grade e já lê. Sem `templates`, só cor/vencedor é lido.
-export function readGrid(img, templates) {
-  const lat = detectLattice(img);
-  if (!lat) return { ok: false, reason: 'grade não encontrada', sequence: [] };
-  return readGridAt(img, lat, templates);
 }
 
 // ---------------------------------------------------------------------------

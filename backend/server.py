@@ -1713,13 +1713,6 @@ async def reset_stats(user: str = Depends(get_current_user)):
     return {"success": True, "stats": state["stats"]}
 
 
-@api_router.post("/analyze")
-async def force_analyze(user: str = Depends(get_current_user)):
-    state = get_state(user)
-    analysis = await run_analysis(state)
-    return analysis
-
-
 @api_router.get("/hourly-performance")
 async def get_hourly_performance(game: str = "bacbo", days: int = 7, user: str = Depends(get_current_user)):
     """

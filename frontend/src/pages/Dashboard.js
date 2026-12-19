@@ -209,9 +209,8 @@ const BigRoad = memo(({ history, gc }) => {
   // Highlight de "puxada": passa o mouse num número e ilumina todas as outras
   // vezes que ele saiu (dourado) + o resultado que veio logo depois de cada uma.
   // Também memoizado — só recalcula quando muda o número passado no mouse ou o histórico.
-  const { sourceIdx, pulledOutcome, pulledCounts, totalPulls } = useMemo(() => {
+  const { sourceIdx, pulledCounts, totalPulls } = useMemo(() => {
     const sourceIdx = new Set();
-    const pulledOutcome = {};
     const pulledCounts = { player: 0, banker: 0, tie: 0, empate: 0 };
     if (hoveredValue !== null && !isFS) {
       cells.forEach((c, i) => {
@@ -219,14 +218,13 @@ const BigRoad = memo(({ history, gc }) => {
           sourceIdx.add(i);
           const next = cells[i + 1];
           if (next) {
-            pulledOutcome[i + 1] = next.outcome;
             pulledCounts[next.outcome] = (pulledCounts[next.outcome] || 0) + 1;
           }
         }
       });
     }
     const totalPulls = pulledCounts.player + pulledCounts.banker + (pulledCounts.tie || 0) + (pulledCounts.empate || 0);
-    return { sourceIdx, pulledOutcome, pulledCounts, totalPulls };
+    return { sourceIdx, pulledCounts, totalPulls };
   }, [cells, hoveredValue, isFS]);
 
   if (history.length === 0) {
@@ -327,7 +325,7 @@ const StatCard = ({ label, value, color = "text-white" }) => (
 // ============================================================
 // SignalCard
 // ============================================================
-const SignalCard = ({ signal, onFeedback, soundEnabled, galeCount = 0, gc }) => {
+const SignalCard = ({ signal, soundEnabled, galeCount = 0, gc }) => {
   const prevSignalRef = useRef(null);
 
   useEffect(() => {

@@ -132,7 +132,6 @@ export default function AdminPage() {
   const [expandedDevicesFor, setExpandedDevicesFor] = useState(null);
 
   const [pending, setPending] = useState([]);
-  const [loadingPending, setLoadingPending] = useState(true);
   const [decidingId, setDecidingId] = useState(null);
 
   const loadUsers = useCallback(async () => {
@@ -153,14 +152,11 @@ export default function AdminPage() {
   }, []);
 
   const loadPending = useCallback(async () => {
-    setLoadingPending(true);
     try {
       const res = await api.get(`${API}/api/admin/pending-signups`);
       setPending(res.data.pending || []);
     } catch (error) {
       // se já deu forbidden no loadUsers, não precisa duplicar o erro aqui
-    } finally {
-      setLoadingPending(false);
     }
   }, []);
 

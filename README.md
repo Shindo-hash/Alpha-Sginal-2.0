@@ -94,7 +94,7 @@ A grade continua conferindo os resultados. Rodada anulada na mesa é desfeita, c
 
 | Método | Endpoint | Descrição |
 |--------|----------|-----------|
-| POST | `/api/login` | Autenticação (zera histórico de ambos os jogos) |
+| POST | `/api/session/start` | Início da sessão após o login (zera histórico de ambos os jogos) |
 | GET | `/api/state` | Estado completo |
 | POST | `/api/historico` | Recebe histórico inicial |
 | POST | `/api/resultado` | Recebe novo resultado |

@@ -116,27 +116,6 @@
   animation: signal-pulse 2s infinite;
 }
 
-/* Casino chip style */
-.casino-chip {
-  @apply w-8 h-8 rounded-full flex items-center justify-center text-xs font-mono font-bold;
-  border: 2px solid currentColor;
-}
-
-.casino-chip-player {
-  @apply text-player border-player;
-  background: rgba(0, 240, 255, 0.1);
-}
-
-.casino-chip-banker {
-  @apply text-banker border-banker;
-  background: rgba(255, 0, 60, 0.1);
-}
-
-.casino-chip-tie {
-  @apply text-tie border-tie;
-  background: rgba(255, 230, 0, 0.1);
-}
-
 /* Entry animations */
 @keyframes fadeIn {
   from {
@@ -151,10 +130,4 @@
 
 .animate-fadeIn {
   animation: fadeIn 0.3s ease-out forwards;
-}
-
-@layer base {
-  [data-debug-wrapper="true"] {
-    display: contents !important;
-  }
 }

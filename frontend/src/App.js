@@ -8,7 +8,6 @@ import Dashboard from "./pages/Dashboard";
 import GameSelect from "./pages/GameSelect";
 import AdminPage from "./pages/AdminPage";
 import { Toaster } from "./components/ui/sonner";
-import "./App.css";
 
 const AuthContext = createContext(null);
 
