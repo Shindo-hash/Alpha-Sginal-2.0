@@ -52,7 +52,7 @@ const GAME_CONFIGS = {
   football_studio: {
     name: "Football Studio",
     emoji: "⚽",
-    link: "https://cassinao.com",
+    link: "https://cassinao.com/category/live-casino?g_name=Football+Studio&g_id=49843&g_device=2&g_providerName=Evolution&g_mode=real&g_type=liveCasino&g_launchId=25537&g_productId=311&g_status=ok",
     linkLabel: "Ir para Football Studio",
     apiPrefix: "/fs",        // /api/fs/state, /api/fs/historico...
     getOutcome: (winner) => {

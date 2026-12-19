@@ -114,11 +114,14 @@ export default function CapturePanel({ apiBase, football = false, labels }) {
       });
       videoRef.current.srcObject = stream;
       await videoRef.current.play();
+      setStatus("running");
+      setInfo("Procurando a grade...");
+      // Limpa o que sobrou de antes: na tela só fica o que esta captura ler.
+      await api.post(`${apiBase}/historico`, { resultados: [] }).catch(() => {});
+      if (streamRef.current !== stream) return; // parou enquanto limpava
       engineRef.current = football ? createFootballEngine() : createEngine({ templates, readNumber: readTotalNumber });
       tickerRef.current = createTicker(tick);
       tickerRef.current.start(TICK_MS);
-      setStatus("running");
-      setInfo("Procurando a grade...");
     } catch (e) {
       if (e && e.name !== "NotAllowedError") toast.error("Não consegui iniciar o compartilhamento.");
     }
