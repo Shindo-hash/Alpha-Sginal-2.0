@@ -509,18 +509,16 @@ const StrategySelector = memo(({ active, onChange, strategyStats = {}, autoSelec
     { id: "adaptive",       name: "Adaptativo 🧠",   desc: "Mais sinais",          tooltip: "Analisa o padrão dos últimos 3 resultados." },
     { id: "number",         name: "Número 🎲",       desc: "Sozinho",              tooltip: "Vê o que o número do dado vencedor (2-12) costuma puxar em seguida, no histórico inteiro." },
     { id: "number_pro",     name: "Número PRO 🎲",   desc: "Consenso numérico",    tooltip: "Igual à Número, mas só sinaliza se o Adaptativo concordar com a mesma cor." },
-    { id: "number_20",      name: "Número 20 🎯",    desc: "Últimas 20 rodadas",   tooltip: "Igual à Número, mas olha só as últimas 20 rodadas — reage mais rápido a mudança de padrão da mesa." },
-    { id: "number_20_pro",  name: "Número 20 PRO 🎯", desc: "20 rodadas + consenso", tooltip: "Igual à Número 20, mas só sinaliza se o Adaptativo concordar com a mesma cor." },
     { id: "consensus",      name: "Consenso ⚡",     desc: "Equilíbrio ideal",     tooltip: "Combina 3 estratégias, sinaliza só quando 2/3 concordam." },
     { id: "sequential",     name: "Fluxo 🌊",        desc: "Sequência + retorno",  tooltip: "Ignora Empates, detecta sequência de N+ iguais e aposta na cor principal voltar após alternância." },
     { id: "alternancia",    name: "Alternância 🔁",  desc: "Ping-pong + Duplas",   tooltip: "Detecta ritmo da mesa: alternância 1x1 (P→B→P) ou duplas 2x2 (PP→BB→PP)." },
   ];
 
-  // BacBo: Adaptativo, Número, Número PRO, Número 20, Número 20 PRO, Consenso
+  // BacBo: Adaptativo, Número, Número PRO, Consenso
   // FS: Adaptativo, Fluxo, Alternância
   const strategies = isFS
     ? allStrategies.filter(s => ["adaptive", "sequential", "alternancia"].includes(s.id))
-    : allStrategies.filter(s => ["adaptive", "number", "number_pro", "number_20", "number_20_pro", "consensus"].includes(s.id));
+    : allStrategies.filter(s => ["adaptive", "number", "number_pro", "consensus"].includes(s.id));
 
   const getRate = (id) => {
     const s = strategyStats[id];
@@ -656,7 +654,7 @@ const FullHistoryModal = ({ signals, stats, strategyStats, sessionStartTime, onC
   const [openId, setOpenId] = useState(null);
   const [tab, setTab] = useState("all");
   const winRate = stats.total_signals > 0 ? Math.round((stats.wins / stats.total_signals) * 100) : 0;
-  const strategyLabels = { adaptive: "Adaptativo", number: "Número", number_pro: "Número PRO", number_20: "Número 20", number_20_pro: "Número 20 PRO", consensus: "Consenso" };
+  const strategyLabels = { adaptive: "Adaptativo", number: "Número", number_pro: "Número PRO", consensus: "Consenso" };
 
   const colorSignals = signals.filter(s => s.kind !== "tie_watch");
   const tieSignals = signals.filter(s => s.kind === "tie_watch"); // só wins (backend não loga loss aqui)
@@ -1035,8 +1033,6 @@ export default function Dashboard() {
       adaptive:      { wins: 0, losses: 0, total: 0 },
       number:        { wins: 0, losses: 0, total: 0 },
       number_pro:    { wins: 0, losses: 0, total: 0 },
-      number_20:     { wins: 0, losses: 0, total: 0 },
-      number_20_pro: { wins: 0, losses: 0, total: 0 },
       consensus:     { wins: 0, losses: 0, total: 0 },
     },
     percentages: { Player: 0, Banker: 0, Tie: 0 },
@@ -1054,7 +1050,6 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true);
   const [localProbability, setLocalProbability] = useState(60);
   const [localCooldown, setLocalCooldown] = useState(2);
-  const [localNumberWindow, setLocalNumberWindow] = useState(20);
   const [seqMin, setSeqMin] = useState(3);
   const [galeDisplay, setGaleDisplay] = useState(0);
   const [showFullHistory, setShowFullHistory] = useState(false);
@@ -1294,7 +1289,6 @@ export default function Dashboard() {
       setState(newState);
       if (loading) setLocalProbability(newState.min_probability);
       if (loading) setLocalCooldown(newState.cooldown_rounds ?? 2);
-      if (loading) setLocalNumberWindow(newState.number_window ?? 20);
     } catch (error) {
       console.error("Error fetching state:", error?.response?.status, error?.response?.data || error.message);
     } finally {
@@ -1364,13 +1358,6 @@ export default function Dashboard() {
   const handleCooldownChange = async (value) => {
     try {
       await api.post(`${API_GAME}/cooldown`, { cooldown_rounds: value[0] });
-      fetchState();
-    } catch (error) {}
-  };
-
-  const handleNumberWindowChange = async (value) => {
-    try {
-      await api.post(`${API_GAME}/number_window`, { number_window: value[0] });
       fetchState();
     } catch (error) {}
   };
@@ -1615,24 +1602,6 @@ export default function Dashboard() {
                     <div className="flex justify-between text-xs text-muted-foreground">
                       <span>Mais sinais (40%)</span>
                       <span>Menos sinais (90%)</span>
-                    </div>
-                  </div>
-                )}
-
-                {!isFS && (state.active_strategy === "number_20" || state.active_strategy === "number_20_pro") && (
-                  <div className="mt-4 space-y-2">
-                    <Label className="text-sm">Janela da estratégia: últimas {localNumberWindow} rodadas</Label>
-                    <Slider
-                      value={[localNumberWindow]}
-                      onValueChange={(v) => setLocalNumberWindow(v[0])}
-                      onValueCommit={handleNumberWindowChange}
-                      min={5} max={100} step={5}
-                      className="cursor-pointer"
-                      data-testid="number-window-slider"
-                    />
-                    <div className="flex justify-between text-xs text-muted-foreground">
-                      <span>Reage rápido (5)</span>
-                      <span>Mais histórico (100)</span>
                     </div>
                   </div>
                 )}

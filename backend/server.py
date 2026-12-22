@@ -356,14 +356,11 @@ def new_user_state() -> Dict[str, Any]:
         "auto_pre": None,          # aviso de G1: espera o 1º lance errar
         "auto_ids": {},            # sinais do modo automático → "direto" / "g1"
         "auto_stats": {"direto": {"wins": 0, "losses": 0, "ties": 0}, "g1": {"wins": 0, "losses": 0, "ties": 0}},
-        "number_window": NUMBER_20_WINDOW,  # tamanho da janela pra Número 20 / Número 20 PRO
         "cooldown_rounds": 2,  # quantas rodadas de "descanso" após um sinal ser resolvido
         "strategy_stats": {
             "adaptive":      {"wins": 0, "losses": 0, "total": 0},
             "number":        {"wins": 0, "losses": 0, "total": 0},
             "number_pro":    {"wins": 0, "losses": 0, "total": 0},
-            "number_20":     {"wins": 0, "losses": 0, "total": 0},
-            "number_20_pro": {"wins": 0, "losses": 0, "total": 0},
             "consensus":     {"wins": 0, "losses": 0, "total": 0},
         },
         "last_signal_strategy": None,
@@ -686,49 +683,6 @@ def analyze_number_pro(history: List[Dict], min_probability: float) -> Dict[str,
     }
 
 
-NUMBER_20_WINDOW = 20  # valor padrão — cada usuário pode ajustar em state["number_window"]
-
-def analyze_number_20(history: List[Dict], min_probability: float, window: int = NUMBER_20_WINDOW) -> Dict[str, Any]:
-    """
-    Estratégia Número 20 🎯 (solo): igual à Número, mas olha só as últimas
-    N rodadas em vez do histórico inteiro — reage mais rápido a mudança
-    de padrão da mesa. N é configurável (padrão 20).
-    """
-    raw = _number_pull_raw(history, min_probability, window=window)
-    raw["strategy"] = "number_20"
-    return raw
-
-
-def analyze_number_20_pro(history: List[Dict], min_probability: float, window: int = NUMBER_20_WINDOW) -> Dict[str, Any]:
-    """
-    Estratégia Número 20 PRO 🎯: igual à Número 20, mas só confirma o sinal
-    se a estratégia Adaptativo concordar com a mesma cor (consenso obrigatório).
-    """
-    raw = _number_pull_raw(history, min_probability, window=window)
-    number, pulls = raw.get("number"), raw.get("pulls")
-
-    if not raw["signal"]:
-        return {**raw, "strategy": "number_20_pro"}
-
-    adaptive = analyze_adaptive(history, min_probability)
-    best, probability, total = raw["best"], raw["probability"], raw["total"]
-    base_msg = f"Número {number} apareceu {total}x (últimas {window} rodadas) e puxou {best} {pulls[best]}x ({probability}%)"
-
-    if adaptive["signal"] != best:
-        return {
-            "signal": None, "probability": probability,
-            "reason": f"{base_msg}, mas o Adaptativo aponta outro lado — sem consenso, aguardando",
-            "strategy": "number_20_pro", "number": number, "pulls": pulls
-        }
-
-    return {
-        "signal": best,
-        "probability": probability,
-        "reason": f"{base_msg} + Adaptativo concorda — CONSENSO, entrada {best}",
-        "strategy": "number_20_pro", "number": number, "pulls": pulls
-    }
-
-
 def analyze_consensus(history: List[Dict], min_probability: float) -> Dict[str, Any]:
     """
     Roda Adaptativo + Pressure + Tendência de curto prazo.
@@ -1042,20 +996,16 @@ STRATEGY_MAP = {
     "adaptive": analyze_adaptive,
     "number": analyze_number,
     "number_pro": analyze_number_pro,
-    "number_20": analyze_number_20,
-    "number_20_pro": analyze_number_20_pro,
     "consensus": analyze_consensus,
     "sequential": analyze_sequential,
     "alternancia": analyze_alternancia,
 }
 
-def call_strategy(name: str, history: List[Dict], min_probability: float, seq_min: int = 3, number_window: int = NUMBER_20_WINDOW, default: str = "consensus") -> Dict[str, Any]:
-    """Chama a função de estratégia certa, passando seq_min ou number_window só pra quem precisa."""
+def call_strategy(name: str, history: List[Dict], min_probability: float, seq_min: int = 3, default: str = "consensus") -> Dict[str, Any]:
+    """Chama a função de estratégia certa, passando seq_min só pra quem precisa."""
     func = STRATEGY_MAP.get(name, STRATEGY_MAP[default])
     if func is analyze_sequential:
         return func(history, min_probability, seq_min)
-    if func in (analyze_number_20, analyze_number_20_pro):
-        return func(history, min_probability, number_window)
     return func(history, min_probability)
 
 
@@ -1185,7 +1135,7 @@ def _shadow_step(state: Dict[str, Any]) -> None:
         for s, sh in shadow.items():
             if sh["pending"] is None:
                 try:
-                    sig = call_strategy(s, hist, state["min_probability"], number_window=state["number_window"]).get("signal")
+                    sig = call_strategy(s, hist, state["min_probability"]).get("signal")
                 except Exception:
                     sig = None
                 if sig in ("Player", "Banker"):
@@ -1323,7 +1273,7 @@ async def run_analysis(state: Dict[str, Any]) -> Dict[str, Any]:
             state["logs"] = state["logs"][-100:]
         return {"signal": None, "reason": "Cooldown"}
 
-    analysis = call_strategy(state["active_strategy"], game_history, state["min_probability"], number_window=state["number_window"])
+    analysis = call_strategy(state["active_strategy"], game_history, state["min_probability"])
 
     patterns = AnalysisEngine.detect_patterns(game_history)
     monte_carlo = AnalysisEngine.monte_carlo_simulation(game_history)
@@ -1599,7 +1549,6 @@ async def get_full_state(user: str = Depends(get_current_user)):
         "current_signal": state["current_signal"],
         "active_strategy": state["active_strategy"],
         "min_probability": state["min_probability"],
-        "number_window": state["number_window"],
         "cooldown_rounds": state["cooldown_rounds"],
         "auto_select": state["auto_select"],
         "auto_sg": state.get("auto_sg", False),
@@ -1654,24 +1603,6 @@ async def change_probability(request: Request, user: str = Depends(get_current_u
     })
 
     return {"success": True, "min_probability": state["min_probability"]}
-
-
-@api_router.post("/number_window")
-async def change_number_window(request: Request, user: str = Depends(get_current_user)):
-    """Muda quantas rodadas as estratégias Número 20 / Número 20 PRO olham pra trás."""
-    data = await request.json()
-    state = get_state(user)
-    window = data.get("number_window", NUMBER_20_WINDOW)
-    if window < 5 or window > 100:
-        raise HTTPException(status_code=400, detail="Janela deve estar entre 5 e 100 rodadas")
-
-    state["number_window"] = window
-    state["logs"].append({
-        "type": "config",
-        "message": f"Janela da estratégia Número alterada para: últimas {window} rodadas",
-        "timestamp": "now"
-    })
-    return {"success": True, "number_window": state["number_window"]}
 
 
 @api_router.post("/cooldown")
@@ -1898,8 +1829,6 @@ async def reset_stats(user: str = Depends(get_current_user)):
         "adaptive":      {"wins": 0, "losses": 0, "total": 0},
         "number":        {"wins": 0, "losses": 0, "total": 0},
         "number_pro":    {"wins": 0, "losses": 0, "total": 0},
-        "number_20":     {"wins": 0, "losses": 0, "total": 0},
-        "number_20_pro": {"wins": 0, "losses": 0, "total": 0},
         "consensus":     {"wins": 0, "losses": 0, "total": 0},
     }
     state["current_signal"] = None
