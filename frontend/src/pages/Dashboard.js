@@ -16,6 +16,7 @@ import { Label } from "../components/ui/label";
 import { Input } from "../components/ui/input";
 import CapturePanel from "../components/CapturePanel";
 import SignalCheck from "../components/SignalCheck";
+import { AutoSgPanel, AutoSgPrep } from "../components/AutoSgPanel";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "../components/ui/select";
@@ -365,10 +366,16 @@ const SignalCard = ({ signal, soundEnabled, galeCount = 0, gc }) => {
             ⚠️ G{galeCount} — GALE
           </div>
         )}
+        {signal.no_gale && (
+          <div className="inline-block bg-white/10 border border-white/30 text-xs font-bold px-2 py-1 rounded mb-2">
+            {signal.auto_mode === "g1" ? "ENTRADA DO G1 — SEM GALE" : "DE PRIMEIRA — SEM GALE"}
+          </div>
+        )}
         <h2 className={`text-4xl font-heading font-bold uppercase ${style.textClass}`}>
           {signalLabel}
         </h2>
-        <p className="text-2xl font-mono mt-2">{signal.probability}%</p>
+        {signal.probability != null && <p className="text-2xl font-mono mt-2">{signal.probability}%</p>}
+        {signal.auto_note && <p className="text-sm mt-2">{signal.auto_note}</p>}
       </div>
 
       {signal.tie_warning && (
@@ -1020,6 +1027,10 @@ export default function Dashboard() {
     active_strategy: "consensus",
     min_probability: 60,
     auto_select: true,
+    auto_sg: false,
+    auto_pre: null,
+    auto_status: null,
+    auto_stats: null,
     strategy_stats: {
       adaptive:      { wins: 0, losses: 0, total: 0 },
       number:        { wins: 0, losses: 0, total: 0 },
@@ -1186,12 +1197,12 @@ export default function Dashboard() {
             });
             resolvingRef.current = false;
             break;
-          } else if (galeRef.current < 1) {
+          } else if (galeRef.current < 1 && !pending.no_gale) {
             galeRef.current = 1;
             setGaleDisplay(1);
             toast.warning("⚠️ G1 — entrada repetida");
           } else {
-            toast.error("❌ LOSS (G1 usado)");
+            toast.error(pending.no_gale ? "❌ LOSS (sem gale)" : "❌ LOSS (G1 usado)");
             if (soundEnabledRef.current) playSound("notification");
             resolvingRef.current = true;
             pendingSignalRef.current = null;
@@ -1321,6 +1332,20 @@ export default function Dashboard() {
     } catch (e) {}
   };
 
+  const handleAutoSg = useCallback(async (enabled) => {
+    try {
+      await api.post(`${API_GAME}/auto_sg`, { enabled });
+      pendingSignalRef.current = null;
+      resolvingRef.current = false;
+      galeRef.current = 0;
+      setGaleDisplay(0);
+      toast.info(enabled ? "Sem gale automático ligado" : "Sem gale automático desligado");
+      fetchState();
+    } catch (error) {
+      toast.error("Erro ao mudar o modo sem gale");
+    }
+  }, [API_GAME, fetchState]);
+
   const handleAutoSelect = useCallback(async (enabled) => {
     try {
       await api.post(`${API_GAME}/auto_select`, { enabled });
@@ -1447,7 +1472,7 @@ export default function Dashboard() {
 
           <div className="flex items-center gap-2">
             <span className="text-xs text-muted-foreground hidden md:inline">
-              Modo: <span className="text-player capitalize">{state.active_strategy}</span>
+              Modo: <span className="text-player capitalize">{!isFS && state.auto_sg ? "sem gale automático" : state.active_strategy}</span>
             </span>
 
             {/* Trocar jogo */}
@@ -1555,6 +1580,18 @@ export default function Dashboard() {
                   </div>
                   <Switch checked={state.auto_select} onCheckedChange={handleAutoSelect} />
                 </div>
+                {!isFS && (
+                  <div className="flex items-center justify-between glass rounded p-3 mb-3">
+                    <div>
+                      <p className="text-sm font-medium">Sem gale automático</p>
+                      <p className="text-xs text-muted-foreground">
+                        Olha os últimos 10 sinais do Adaptativo, Número e Número PRO e segue o que mais acertou:
+                        de primeira, ou só a entrada do G1 (espera o 1º lance errar). Nunca usa gale.
+                      </p>
+                    </div>
+                    <Switch checked={!!state.auto_sg} onCheckedChange={handleAutoSg} />
+                  </div>
+                )}
                 <StrategySelector
                   active={state.active_strategy}
                   onChange={handleStrategyChange}
@@ -1631,12 +1668,20 @@ export default function Dashboard() {
 
           {/* Right */}
           <div className="lg:col-span-4 space-y-4">
-            <SignalCard
-              signal={state.current_signal}
-              soundEnabled={soundEnabled}
-              galeCount={galeDisplay}
-              gc={gc}
-            />
+            {!isFS && state.auto_sg && !state.current_signal && state.auto_pre ? (
+              <AutoSgPrep pre={state.auto_pre} labels={gc.labels} soundEnabled={soundEnabled} playSound={playSound} />
+            ) : (
+              <SignalCard
+                signal={state.current_signal}
+                soundEnabled={soundEnabled}
+                galeCount={galeDisplay}
+                gc={gc}
+              />
+            )}
+
+            {!isFS && state.auto_sg && (
+              <AutoSgPanel status={state.auto_status} stats={state.auto_stats} labels={gc.labels} />
+            )}
 
             {isFS && (
               <SignalCheck game="fs" signal={state.current_signal} labels={gc.labels} version={`${state.results_total}:${state.undo_count}:${state.history.length}`} />

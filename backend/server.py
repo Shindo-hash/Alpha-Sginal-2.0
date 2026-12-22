@@ -351,6 +351,11 @@ def new_user_state() -> Dict[str, Any]:
         "active_strategy": "consensus",
         "min_probability": 60,
         "auto_select": True,
+        "auto_sg": False,          # modo sem gale automático (decide entre de primeira e G1)
+        "auto_shadow": None,       # sombra das estratégias: como cada sinal teria terminado
+        "auto_pre": None,          # aviso de G1: espera o 1º lance errar
+        "auto_ids": {},            # sinais do modo automático → "direto" / "g1"
+        "auto_stats": {"direto": {"wins": 0, "losses": 0, "ties": 0}, "g1": {"wins": 0, "losses": 0, "ties": 0}},
         "number_window": NUMBER_20_WINDOW,  # tamanho da janela pra Número 20 / Número 20 PRO
         "cooldown_rounds": 2,  # quantas rodadas de "descanso" após um sinal ser resolvido
         "strategy_stats": {
@@ -1125,6 +1130,143 @@ def _pick_best_strategy(strategy_stats: Dict[str, Dict]) -> Optional[str]:
     return max(candidates, key=candidates.get)
 
 
+# ============================================================
+# Modo sem gale automático (Bac Bo)
+# Acompanha "em sombra" os sinais de cada estratégia, mesmo sem entrar:
+# D = acertou de primeira, G = errou a 1ª e acertou o G1, T = empate na 1ª,
+# E = empate no G1, L = perdeu as duas. Nos últimos AUTO_SG_WINDOW sinais,
+# a que mais acertou (de primeira ou no G1) é a que o app segue.
+# ============================================================
+AUTO_SG_STRATS = ("adaptive", "number", "number_pro")
+AUTO_SG_WINDOW = 10
+AUTO_SG_NAMES = {"adaptive": "Adaptativo", "number": "Número", "number_pro": "Número PRO"}
+
+
+def _new_shadow() -> Dict[str, Any]:
+    return {s: {"recent": [], "pending": None} for s in AUTO_SG_STRATS}
+
+
+def _new_auto_stats() -> Dict[str, Any]:
+    return {"direto": {"wins": 0, "losses": 0, "ties": 0}, "g1": {"wins": 0, "losses": 0, "ties": 0}}
+
+
+def _reset_auto(state: Dict[str, Any]) -> None:
+    state["auto_shadow"] = _new_shadow()
+    state["auto_pre"] = None
+    state["auto_ids"] = {}
+    state.pop("auto_round", None)
+
+
+def _shadow_step(state: Dict[str, Any]) -> None:
+    """Roda a cada resultado novo (já no histórico). Fecha os sinais em sombra
+    e abre os novos. Guarda em auto_round quem acabou de dar sinal (fresh) e
+    quem errou o 1º lance e está pronto pro G1 (armed)."""
+    shadow = state.get("auto_shadow") or _new_shadow()
+    state["auto_shadow"] = shadow
+    hist = state["game_history"]
+    w = hist[-1].get("winner") if hist else None
+    armed, fresh = {}, {}
+    for s, sh in shadow.items():
+        p = sh["pending"]
+        if not p:
+            continue
+        if p["step"] == 0:
+            if w == p["signal"]:
+                sh["recent"].append("D"); sh["pending"] = None
+            elif w == "Tie":
+                sh["recent"].append("T"); sh["pending"] = None
+            else:
+                p["step"] = 1; armed[s] = p["signal"]
+        else:
+            sh["recent"].append("G" if w == p["signal"] else "E" if w == "Tie" else "L")
+            sh["pending"] = None
+        sh["recent"] = sh["recent"][-AUTO_SG_WINDOW:]
+    if len(hist) >= 5:
+        for s, sh in shadow.items():
+            if sh["pending"] is None:
+                try:
+                    sig = call_strategy(s, hist, state["min_probability"], number_window=state["number_window"]).get("signal")
+                except Exception:
+                    sig = None
+                if sig in ("Player", "Banker"):
+                    sh["pending"] = {"signal": sig, "step": 0}
+                    fresh[s] = sig
+    state["auto_round"] = {"fresh": fresh, "armed": armed}
+
+
+def _auto_status(state: Dict[str, Any]) -> Dict[str, Any]:
+    shadow = state.get("auto_shadow") or _new_shadow()
+    rows, best = [], None
+    for s in AUTO_SG_STRATS:
+        rec = shadow[s]["recent"]
+        d, g = rec.count("D"), rec.count("G")
+        rows.append({"strategy": s, "name": AUTO_SG_NAMES[s], "signals": len(rec), "direto": d, "g1": g,
+                     "ties": rec.count("T") + rec.count("E"), "losses": rec.count("L")})
+        if len(rec) < AUTO_SG_WINDOW:
+            continue
+        for mode, wins in (("direto", d), ("g1", g)):
+            # empate de acertos: fica com o de primeira (entra antes)
+            if best is None or wins > best["wins"]:
+                best = {"strategy": s, "name": AUTO_SG_NAMES[s], "mode": mode, "wins": wins}
+    return {"window": AUTO_SG_WINDOW, "rows": rows, "choice": best}
+
+
+def _auto_note(choice: Dict[str, Any], window: int) -> str:
+    onde = "de primeira" if choice["mode"] == "direto" else "no G1"
+    return f"{choice['name']} acertou {choice['wins']} de {window} {onde}"
+
+
+def _auto_analysis(state: Dict[str, Any]) -> Dict[str, Any]:
+    """Escolhe a entrada do modo sem gale automático. Nunca usa gale: no modo
+    G1 avisa antes e só manda a entrada quando o 1º lance erra."""
+    rnd = state.pop("auto_round", None) or {"fresh": {}, "armed": {}}
+    state["cooldown_results"] = 0
+    pre, state["auto_pre"] = state.get("auto_pre"), None
+    status = _auto_status(state)
+    entry = None
+    if pre:
+        if rnd["armed"].get(pre["strategy"]) == pre["signal"]:
+            entry = {**pre, "mode": "g1"}
+        else:
+            state["logs"].append({"type": "analysis", "message": f"✋ {AUTO_SG_NAMES.get(pre['strategy'], pre['strategy'])}: o 1º lance não errou, então não tem entrada no G1", "timestamp": "now"})
+    choice = status["choice"]
+    if not entry and choice:
+        color = rnd["fresh"].get(choice["strategy"])
+        if color and choice["mode"] == "direto":
+            entry = {"strategy": choice["strategy"], "signal": color, "mode": "direto", "note": _auto_note(choice, status["window"])}
+        elif color:
+            state["auto_pre"] = {"strategy": choice["strategy"], "signal": color, "note": _auto_note(choice, status["window"])}
+            state["logs"].append({"type": "analysis", "message": f"⏳ {choice['name']} quer {color}: espere o 1º lance. Se errar, entre no G1", "timestamp": "now"})
+    if not entry:
+        if not choice:
+            ready = ", ".join(f"{r['name']} {r['signals']}/{status['window']}" for r in status["rows"])
+            reason = f"Estudando a mesa: {ready}"
+        else:
+            reason = f"Seguindo {choice['name']} ({'de primeira' if choice['mode'] == 'direto' else 'no G1'})"
+        return {"signal": None, "reason": reason}
+
+    sid = f"signal_{int(time.time()*1000)}"
+    name = AUTO_SG_NAMES.get(entry["strategy"], entry["strategy"])
+    state["last_signal_strategy"] = entry["strategy"]
+    state["current_signal"] = {
+        "id": sid,
+        "signal": entry["signal"],
+        "probability": None,
+        "reason": entry["note"],
+        "strategy": entry["strategy"],
+        "tie_warning": False,
+        "priority": False,
+        "source": "Sem gale automático",
+        "no_gale": True,
+        "auto_mode": entry["mode"],
+        "auto_note": f"{entry['note']}: {'entrada de primeira' if entry['mode'] == 'direto' else 'esta é a entrada do G1'}",
+    }
+    state["signal_strategy_map"][sid] = entry["strategy"]
+    state["auto_ids"][sid] = entry["mode"]
+    state["logs"].append({"type": "signal", "message": f"SINAL sem gale ({'de primeira' if entry['mode'] == 'direto' else 'G1'}): {entry['signal']} — {name}", "timestamp": "now"})
+    return {"signal": entry["signal"], "reason": entry["note"], "strategy": entry["strategy"]}
+
+
 async def run_analysis(state: Dict[str, Any]) -> Dict[str, Any]:
     game_history = state["game_history"]
 
@@ -1160,6 +1302,14 @@ async def run_analysis(state: Dict[str, Any]) -> Dict[str, Any]:
         if len(state["logs"]) > 100:
             state["logs"] = state["logs"][-100:]
         return {"signal": state["current_signal"], "reason": "Sinal pendente"}
+
+    if state.get("auto_sg"):
+        analysis = _auto_analysis(state)
+        if not analysis.get("signal"):
+            state["logs"].append({"type": "analysis", "message": analysis["reason"], "timestamp": "now"})
+        if len(state["logs"]) > 100:
+            state["logs"] = state["logs"][-100:]
+        return {"analysis": analysis, "current_tie_watch": state["current_tie_watch"]}
 
     # COOLDOWN: após win/loss, espera 1 resultado antes de gerar novo sinal
     if state["cooldown_results"] > 0:
@@ -1264,6 +1414,7 @@ async def session_start(user: str = Depends(get_current_user)):
     state["resolved_signals"] = []
     state["current_tie_watch"] = None
     state["tie_watch_registry"] = {}
+    _reset_auto(state)
     state["fs_game_history"] = []
     state["fs_logs"] = []
     state["fs_current_signal"] = None
@@ -1294,6 +1445,7 @@ async def receive_historico(request: Request, user: str = Depends(get_current_us
 
     state["current_signal"] = None
     state["cooldown_results"] = 0
+    _reset_auto(state)
 
     state["logs"].append({
         "type": "info",
@@ -1355,6 +1507,7 @@ async def receive_resultado(request: Request, user: str = Depends(get_current_us
         "timestamp": "now"
     })
 
+    _shadow_step(state)
     analysis = await run_analysis(state)
 
     return {
@@ -1369,6 +1522,7 @@ UNDO_KEYS = (
     "game_history", "stats", "strategy_stats", "resolved_signals", "current_signal",
     "signal_strategy_map", "last_signal_strategy", "current_tie_watch",
     "tie_watch_registry", "cooldown_results", "active_strategy",
+    "auto_shadow", "auto_pre", "auto_ids", "auto_stats",
 )
 
 
@@ -1423,6 +1577,8 @@ async def get_full_state(user: str = Depends(get_current_user)):
         state["session_start_time"] = time.time()
         for k in state["strategy_stats"]:
             state["strategy_stats"][k] = {"wins": 0, "losses": 0, "total": 0}
+        _reset_auto(state)
+        state["auto_stats"] = _new_auto_stats()
         state["logs"].append({"type": "system", "message": f"🔄 Reset automático após {int(elapsed)}min de inatividade", "timestamp": "now"})
 
     game_history = state["game_history"]
@@ -1446,6 +1602,10 @@ async def get_full_state(user: str = Depends(get_current_user)):
         "number_window": state["number_window"],
         "cooldown_rounds": state["cooldown_rounds"],
         "auto_select": state["auto_select"],
+        "auto_sg": state.get("auto_sg", False),
+        "auto_pre": state.get("auto_pre"),
+        "auto_status": _auto_status(state),
+        "auto_stats": state.get("auto_stats") or _new_auto_stats(),
         "strategy_stats": state["strategy_stats"],
         "percentages": percentages,
         "patterns": dict(list(patterns.items())[:10]),
@@ -1547,6 +1707,12 @@ async def signal_feedback(request: Request, user: str = Depends(get_current_user
     strat = state["signal_strategy_map"].pop(signal_id, None) if signal_id else (state["last_signal_strategy"] or state["active_strategy"])
     if not strat:
         strat = state["last_signal_strategy"] or state["active_strategy"]
+
+    auto_mode = state.setdefault("auto_ids", {}).pop(signal_id, None) if signal_id else None
+    if auto_mode:
+        aw = data.get("actual_winner")
+        key = "ties" if aw == "Tie" else "wins" if aw == data.get("entry_signal") else "losses"
+        state.setdefault("auto_stats", _new_auto_stats())[auto_mode][key] += 1
 
     if data.get("result") == "win":
         state["stats"]["wins"] += 1
@@ -1694,6 +1860,19 @@ async def get_triggers(user: str = Depends(get_current_user)):
     state = get_state(user)
     results = evaluate_triggers(state["game_history"], state["user_triggers"])
     return {"triggers": results}
+
+
+@api_router.post("/auto_sg")
+async def toggle_auto_sg(request: Request, user: str = Depends(get_current_user)):
+    """Liga/desliga o modo sem gale automático. A sombra continua estudando ligada ou não."""
+    data = await request.json()
+    state = get_state(user)
+    state["auto_sg"] = bool(data.get("enabled", False))
+    state["auto_pre"] = None
+    if state["current_signal"] is not None:
+        state["current_signal"] = None  # o sinal antigo seguia outra regra de gale
+    state["logs"].append({"type": "config", "message": f"Modo sem gale automático {'ligado' if state['auto_sg'] else 'desligado'}", "timestamp": "now"})
+    return {"success": True, "auto_sg": state["auto_sg"]}
 
 
 @api_router.post("/auto_select")
