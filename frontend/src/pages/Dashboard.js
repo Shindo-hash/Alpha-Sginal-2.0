@@ -508,7 +508,7 @@ const PatternHeatmap = memo(({ patterns, triggerResults = [], gc }) => {
 const StrategySelector = memo(({ active, onChange, strategyStats = {}, autoSelect = false, isFS = false, seqMin, onSeqMinChange, locked = false }) => {
   const allStrategies = [
     { id: "adaptive",       name: "Adaptativo 🧠",   desc: "Mais sinais",          tooltip: "Analisa o padrão dos últimos 3 resultados." },
-    { id: "number",         name: "Número 🎲",       desc: "Sozinho",              tooltip: "Vê o que o número do dado vencedor (2-12) costuma puxar em seguida, no histórico inteiro." },
+    { id: "number",         name: "Número 🎲",       desc: "Últimas 20 rodadas",   tooltip: "Vê o que o número do dado vencedor (2-12) costuma puxar em seguida, nas últimas 20 rodadas." },
     { id: "number_pro",     name: "Número PRO 🎲",   desc: "Consenso numérico",    tooltip: "Igual à Número, mas só sinaliza se o Adaptativo concordar com a mesma cor." },
     { id: "consensus",      name: "Consenso ⚡",     desc: "Equilíbrio ideal",     tooltip: "Combina 3 estratégias, sinaliza só quando 2/3 concordam." },
     { id: "sequential",     name: "Fluxo 🌊",        desc: "Sequência + retorno",  tooltip: "Ignora Empates, detecta sequência de N+ iguais e aposta na cor principal voltar após alternância." },
@@ -661,7 +661,7 @@ const FullHistoryModal = ({ signals, stats, strategyStats, sessionStartTime, onC
   const [openId, setOpenId] = useState(null);
   const [tab, setTab] = useState("all");
   const winRate = stats.total_signals > 0 ? Math.round((stats.wins / stats.total_signals) * 100) : 0;
-  const strategyLabels = { adaptive: "Adaptativo", number: "Número", number_pro: "Número PRO", consensus: "Consenso" };
+  const strategyLabels = { adaptive: "Adaptativo", number: "Número", number_pro: "Número PRO", number_full: "Número (sem gale)", consensus: "Consenso" };
 
   const colorSignals = signals.filter(s => s.kind !== "tie_watch");
   const tieSignals = signals.filter(s => s.kind === "tie_watch"); // só wins (backend não loga loss aqui)
@@ -1611,7 +1611,7 @@ export default function Dashboard() {
                     <div>
                       <p className="text-sm font-medium">Sem gale automático</p>
                       <p className="text-xs text-muted-foreground">
-                        Olha os últimos sinais do Adaptativo e do Número e segue o que mais acertou:
+                        Olha os últimos sinais do Adaptativo e do Número (pelo histórico inteiro) e segue o que mais acertou:
                         de primeira, ou só a entrada do G1 (espera o 1º lance errar). Nunca usa gale.
                       </p>
                     </div>

@@ -644,13 +644,23 @@ def _number_pull_raw(history: List[Dict], min_probability: float, window: Option
     }
 
 
+NUMBER_WINDOW = 20  # o Número do modo normal olha só as últimas 20 rodadas
+
+
 def analyze_number(history: List[Dict], min_probability: float) -> Dict[str, Any]:
     """
-    Estratégia Número 🎲 (solo): usa só o critério do número puxando cor,
-    sem exigir concordância de nenhuma outra estratégia.
+    Estratégia Número 🎲 (modo normal): o que o número do dado vencedor puxou
+    nas últimas NUMBER_WINDOW rodadas. Reage mais rápido a mudança da mesa.
     """
-    raw = _number_pull_raw(history, min_probability)
+    raw = _number_pull_raw(history, min_probability, window=NUMBER_WINDOW)
     raw["strategy"] = "number"
+    return raw
+
+
+def analyze_number_full(history: List[Dict], min_probability: float) -> Dict[str, Any]:
+    """Número pelo histórico inteiro — só o modo sem gale automático usa."""
+    raw = _number_pull_raw(history, min_probability)
+    raw["strategy"] = "number_full"
     return raw
 
 
@@ -1088,10 +1098,12 @@ def _pick_best_strategy(strategy_stats: Dict[str, Dict]) -> Optional[str]:
 # E = empate no G1, L = perdeu as duas. Nos últimos 5 ou 10 sinais (o usuário
 # escolhe), a que mais acertou (de primeira ou no G1) é a que o app segue.
 # ============================================================
-AUTO_SG_STRATS = ("adaptive", "number")
+AUTO_SG_STRATS = ("adaptive", "number_full")
 AUTO_SG_WINDOW = 10            # quantos sinais a sombra guarda (o maior que dá pra escolher)
 AUTO_SG_WINDOWS = (5, 10)
-AUTO_SG_NAMES = {"adaptive": "Adaptativo", "number": "Número"}
+AUTO_SG_NAMES = {"adaptive": "Adaptativo", "number_full": "Número"}
+# o Número do sem gale olha o histórico inteiro (o do modo normal olha 20 rodadas)
+AUTO_SG_FUNCS = {"adaptive": analyze_adaptive, "number_full": analyze_number_full}
 
 
 def _new_shadow() -> Dict[str, Any]:
@@ -1138,7 +1150,7 @@ def _shadow_step(state: Dict[str, Any]) -> None:
         for s, sh in shadow.items():
             if sh["pending"] is None:
                 try:
-                    sig = call_strategy(s, hist, state["min_probability"]).get("signal")
+                    sig = AUTO_SG_FUNCS[s](hist, state["min_probability"]).get("signal")
                 except Exception:
                     sig = None
                 if sig in ("Player", "Banker"):
