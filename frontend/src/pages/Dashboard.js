@@ -16,7 +16,7 @@ import { Label } from "../components/ui/label";
 import { Input } from "../components/ui/input";
 import CapturePanel from "../components/CapturePanel";
 import SignalCheck from "../components/SignalCheck";
-import { AutoSgPanel, AutoSgPrep } from "../components/AutoSgPanel";
+import { AutoSgPanel, AutoSgPrep, AutoSgWindowPicker } from "../components/AutoSgPanel";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "../components/ui/select";
@@ -1340,6 +1340,16 @@ export default function Dashboard() {
     }
   }, [API_GAME, fetchState]);
 
+  const handleAutoSgWindow = useCallback(async (window) => {
+    try {
+      await api.post(`${API_GAME}/auto_sg_window`, { window });
+      toast.info(`Comparando os últimos ${window} sinais`);
+      fetchState();
+    } catch (error) {
+      toast.error("Erro ao mudar a quantidade de sinais");
+    }
+  }, [API_GAME, fetchState]);
+
   const handleAutoSelect = useCallback(async (enabled) => {
     try {
       await api.post(`${API_GAME}/auto_select`, { enabled });
@@ -1572,12 +1582,19 @@ export default function Dashboard() {
                     <div>
                       <p className="text-sm font-medium">Sem gale automático</p>
                       <p className="text-xs text-muted-foreground">
-                        Olha os últimos 10 sinais do Adaptativo, Número e Número PRO e segue o que mais acertou:
+                        Olha os últimos sinais do Adaptativo e do Número e segue o que mais acertou:
                         de primeira, ou só a entrada do G1 (espera o 1º lance errar). Nunca usa gale.
                       </p>
                     </div>
                     <Switch checked={!!state.auto_sg} onCheckedChange={handleAutoSg} />
                   </div>
+                )}
+                {!isFS && (
+                  <AutoSgWindowPicker
+                    value={state.auto_status?.window ?? 10}
+                    options={state.auto_status?.windows ?? [5, 10]}
+                    onChange={handleAutoSgWindow}
+                  />
                 )}
                 <StrategySelector
                   active={state.active_strategy}

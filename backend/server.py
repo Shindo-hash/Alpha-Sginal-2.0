@@ -352,6 +352,7 @@ def new_user_state() -> Dict[str, Any]:
         "min_probability": 60,
         "auto_select": True,
         "auto_sg": False,          # modo sem gale automático (decide entre de primeira e G1)
+        "auto_sg_window": 10,      # quantos sinais recentes ele compara (5 ou 10)
         "auto_shadow": None,       # sombra das estratégias: como cada sinal teria terminado
         "auto_pre": None,          # aviso de G1: espera o 1º lance errar
         "auto_ids": {},            # sinais do modo automático → "direto" / "g1"
@@ -1084,12 +1085,13 @@ def _pick_best_strategy(strategy_stats: Dict[str, Dict]) -> Optional[str]:
 # Modo sem gale automático (Bac Bo)
 # Acompanha "em sombra" os sinais de cada estratégia, mesmo sem entrar:
 # D = acertou de primeira, G = errou a 1ª e acertou o G1, T = empate na 1ª,
-# E = empate no G1, L = perdeu as duas. Nos últimos AUTO_SG_WINDOW sinais,
-# a que mais acertou (de primeira ou no G1) é a que o app segue.
+# E = empate no G1, L = perdeu as duas. Nos últimos 5 ou 10 sinais (o usuário
+# escolhe), a que mais acertou (de primeira ou no G1) é a que o app segue.
 # ============================================================
-AUTO_SG_STRATS = ("adaptive", "number", "number_pro")
-AUTO_SG_WINDOW = 10
-AUTO_SG_NAMES = {"adaptive": "Adaptativo", "number": "Número", "number_pro": "Número PRO"}
+AUTO_SG_STRATS = ("adaptive", "number")
+AUTO_SG_WINDOW = 10            # quantos sinais a sombra guarda (o maior que dá pra escolher)
+AUTO_SG_WINDOWS = (5, 10)
+AUTO_SG_NAMES = {"adaptive": "Adaptativo", "number": "Número"}
 
 
 def _new_shadow() -> Dict[str, Any]:
@@ -1111,7 +1113,8 @@ def _shadow_step(state: Dict[str, Any]) -> None:
     """Roda a cada resultado novo (já no histórico). Fecha os sinais em sombra
     e abre os novos. Guarda em auto_round quem acabou de dar sinal (fresh) e
     quem errou o 1º lance e está pronto pro G1 (armed)."""
-    shadow = state.get("auto_shadow") or _new_shadow()
+    old = state.get("auto_shadow") or {}
+    shadow = {s: old.get(s) or {"recent": [], "pending": None} for s in AUTO_SG_STRATS}
     state["auto_shadow"] = shadow
     hist = state["game_history"]
     w = hist[-1].get("winner") if hist else None
@@ -1145,20 +1148,21 @@ def _shadow_step(state: Dict[str, Any]) -> None:
 
 
 def _auto_status(state: Dict[str, Any]) -> Dict[str, Any]:
-    shadow = state.get("auto_shadow") or _new_shadow()
+    shadow = state.get("auto_shadow") or {}
+    win = state.get("auto_sg_window") if state.get("auto_sg_window") in AUTO_SG_WINDOWS else AUTO_SG_WINDOW
     rows, best = [], None
     for s in AUTO_SG_STRATS:
-        rec = shadow[s]["recent"]
+        rec = (shadow.get(s) or {"recent": []})["recent"][-win:]
         d, g = rec.count("D"), rec.count("G")
         rows.append({"strategy": s, "name": AUTO_SG_NAMES[s], "signals": len(rec), "direto": d, "g1": g,
                      "ties": rec.count("T") + rec.count("E"), "losses": rec.count("L")})
-        if len(rec) < AUTO_SG_WINDOW:
+        if len(rec) < win:
             continue
         for mode, wins in (("direto", d), ("g1", g)):
             # empate de acertos: fica com o de primeira (entra antes)
             if best is None or wins > best["wins"]:
                 best = {"strategy": s, "name": AUTO_SG_NAMES[s], "mode": mode, "wins": wins}
-    return {"window": AUTO_SG_WINDOW, "rows": rows, "choice": best}
+    return {"window": win, "windows": list(AUTO_SG_WINDOWS), "rows": rows, "choice": best}
 
 
 def _auto_note(choice: Dict[str, Any], window: int) -> str:
@@ -1804,6 +1808,19 @@ async def toggle_auto_sg(request: Request, user: str = Depends(get_current_user)
         state["current_signal"] = None  # o sinal antigo seguia outra regra de gale
     state["logs"].append({"type": "config", "message": f"Modo sem gale automático {'ligado' if state['auto_sg'] else 'desligado'}", "timestamp": "now"})
     return {"success": True, "auto_sg": state["auto_sg"]}
+
+
+@api_router.post("/auto_sg_window")
+async def change_auto_sg_window(request: Request, user: str = Depends(get_current_user)):
+    """Quantos sinais recentes o modo sem gale automático compara: 5 ou 10."""
+    data = await request.json()
+    window = data.get("window")
+    if window not in AUTO_SG_WINDOWS:
+        raise HTTPException(status_code=400, detail="Escolha 5 ou 10 sinais")
+    state = get_state(user)
+    state["auto_sg_window"] = window
+    state["logs"].append({"type": "config", "message": f"Sem gale automático: compara os últimos {window} sinais", "timestamp": "now"})
+    return {"success": True, "auto_sg_window": window}
 
 
 @api_router.post("/auto_select")

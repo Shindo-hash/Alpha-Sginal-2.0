@@ -32,6 +32,34 @@ export function AutoSgPrep({ pre, labels, soundEnabled, playSound }) {
   );
 }
 
+// Quantos sinais recentes o modo compara. 10 é o recomendado.
+export function AutoSgWindowPicker({ value, options = [5, 10], onChange }) {
+  return (
+    <div className="glass rounded p-3 mb-3" data-testid="auto-sg-window">
+      <p className="text-sm font-medium mb-2">Quantos sinais ele compara</p>
+      <div className="flex gap-2">
+        {options.map((n) => (
+          <button
+            key={n}
+            type="button"
+            onClick={() => n !== value && onChange(n)}
+            className={`flex-1 rounded px-3 py-2 text-sm border ${
+              n === value ? "border-player bg-player/20 text-player font-bold" : "border-white/20 text-muted-foreground"
+            }`}
+          >
+            {n} sinais{n === 10 ? " (recomendado)" : ""}
+          </button>
+        ))}
+      </div>
+      <p className={`text-xs mt-2 ${value === 10 ? "text-muted-foreground" : "text-yellow-400"}`}>
+        {value === 10
+          ? "Com 10 ele só troca de estratégia quando a diferença é maior, e não sai correndo atrás de 1 ou 2 acertos de sorte."
+          : "Atenção: com 5, um ou dois acertos de sorte já fazem ele trocar de estratégia e de modo. Com 10 é melhor pra você."}
+      </p>
+    </div>
+  );
+}
+
 const pct = (w, n) => (n ? `${Math.round((w / n) * 100)}%` : "—");
 
 export function AutoSgPanel({ status, stats, labels }) {
