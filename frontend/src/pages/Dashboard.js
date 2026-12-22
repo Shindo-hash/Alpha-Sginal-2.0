@@ -505,10 +505,10 @@ const PatternHeatmap = memo(({ patterns, triggerResults = [], gc }) => {
 // ============================================================
 // StrategySelector
 // ============================================================
-const StrategySelector = memo(({ active, onChange, strategyStats = {}, autoSelect = false, isFS = false, seqMin, onSeqMinChange, locked = false }) => {
+const StrategySelector = memo(({ active, onChange, strategyStats = {}, autoSelect = false, isFS = false, seqMin, onSeqMinChange, locked = false, numberWindow = 20 }) => {
   const allStrategies = [
     { id: "adaptive",       name: "Adaptativo 🧠",   desc: "Mais sinais",          tooltip: "Analisa o padrão dos últimos 3 resultados." },
-    { id: "number",         name: "Número 🎲",       desc: "Últimas 20 rodadas",   tooltip: "Vê o que o número do dado vencedor (2-12) costuma puxar em seguida, nas últimas 20 rodadas." },
+    { id: "number",         name: "Número 🎲",       desc: `Últimas ${numberWindow} rodadas`, tooltip: `Vê o que o número do dado vencedor (2-12) costuma puxar em seguida, nas últimas ${numberWindow} rodadas (dá pra mudar embaixo).` },
     { id: "number_pro",     name: "Número PRO 🎲",   desc: "Consenso numérico",    tooltip: "Igual à Número, mas só sinaliza se o Adaptativo concordar com a mesma cor." },
     { id: "consensus",      name: "Consenso ⚡",     desc: "Equilíbrio ideal",     tooltip: "Combina 3 estratégias, sinaliza só quando 2/3 concordam." },
     { id: "sequential",     name: "Fluxo 🌊",        desc: "Sequência + retorno",  tooltip: "Ignora Empates, detecta sequência de N+ iguais e aposta na cor principal voltar após alternância." },
@@ -1057,6 +1057,7 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true);
   const [localProbability, setLocalProbability] = useState(60);
   const [localCooldown, setLocalCooldown] = useState(2);
+  const [localNumberWindow, setLocalNumberWindow] = useState(20);
   const [seqMin, setSeqMin] = useState(3);
   const [galeDisplay, setGaleDisplay] = useState(0);
   const [showFullHistory, setShowFullHistory] = useState(false);
@@ -1296,6 +1297,7 @@ export default function Dashboard() {
       setState(newState);
       if (loading) setLocalProbability(newState.min_probability);
       if (loading) setLocalCooldown(newState.cooldown_rounds ?? 2);
+      if (loading) setLocalNumberWindow(newState.number_window ?? 20);
     } catch (error) {
       console.error("Error fetching state:", error?.response?.status, error?.response?.data || error.message);
     } finally {
@@ -1399,6 +1401,16 @@ export default function Dashboard() {
       await api.post(`${API_GAME}/cooldown`, { cooldown_rounds: value[0] });
       fetchState();
     } catch (error) {}
+  };
+
+  const handleNumberWindowChange = async (value) => {
+    try {
+      await api.post(`${API_GAME}/number_window`, { number_window: value[0] });
+      toast.info(`Número: olhando as últimas ${value[0]} rodadas`);
+      fetchState();
+    } catch (error) {
+      toast.error("Erro ao mudar as rodadas do Número");
+    }
   };
 
   const handleSeqMinChange = useCallback(async (val) => {
@@ -1634,7 +1646,26 @@ export default function Dashboard() {
                   seqMin={seqMin}
                   onSeqMinChange={handleSeqMinChange}
                   locked={!isFS && !!state.auto_sg}
+                  numberWindow={localNumberWindow}
                 />
+                {!isFS && !state.auto_sg && state.active_strategy === "number" && (
+                  <div className="mt-4 space-y-2">
+                    <Label className="text-sm">Número: olhar as últimas {localNumberWindow} rodadas</Label>
+                    <Slider
+                      value={[localNumberWindow]}
+                      onValueChange={(v) => setLocalNumberWindow(v[0])}
+                      onValueCommit={handleNumberWindowChange}
+                      min={5} max={100} step={5}
+                      className="cursor-pointer"
+                      data-testid="number-window-slider"
+                    />
+                    <div className="flex justify-between text-xs text-muted-foreground">
+                      <span>Reage rápido (5)</span>
+                      <span>Padrão: 20</span>
+                      <span>Mais histórico (100)</span>
+                    </div>
+                  </div>
+                )}
                 {state.active_strategy !== "sequential" && (
                   <div className="mt-4 space-y-2">
                     <Label className="text-sm">Probabilidade mínima: {localProbability}%</Label>
