@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { toast } from "sonner";
 
 // Modo sem gale automático (Bac Bo): o servidor acompanha os últimos sinais
 // de cada estratégia e decide se a entrada é de primeira ou só no G1.
@@ -62,7 +63,27 @@ export function AutoSgWindowPicker({ value, options = [5, 10], onChange }) {
 
 const pct = (w, n) => (n ? `${Math.round((w / n) * 100)}%` : "—");
 
-export function AutoSgPanel({ status, stats, labels }) {
+export function AutoSgPanel({ status, stats, labels, soundEnabled, playSound }) {
+  // Avisa quando o estudo termina e sempre que a escolha muda (estratégia ou modo)
+  const lastRef = useRef(undefined);
+  const ch = status ? status.choice || null : undefined;
+  const key = ch === undefined ? undefined : ch ? `${ch.strategy}_${ch.mode}` : null;
+  useEffect(() => {
+    if (key === undefined) return;           // estado ainda não chegou
+    const prev = lastRef.current;
+    lastRef.current = key;
+    if (key === prev) return;
+    if (!key) {
+      if (prev) toast.info("⏳ Estudando a mesa de novo — espere a análise terminar");
+      return;
+    }
+    const onde = ch.mode === "direto" ? "de primeira" : "só no G1";
+    const conta = `acertou ${ch.wins} dos últimos ${status.window}`;
+    if (prev) toast.success(`🔄 Mudou: agora segue ${ch.name} ${onde} (${conta})`, { duration: 8000 });
+    else toast.success(`✅ Análise pronta: vai seguir ${ch.name} ${onde} (${conta}). Os sinais começam agora.`, { duration: 10000 });
+    if (soundEnabled && playSound) playSound("alert");
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (!status) return null;
   const { rows = [], choice, window: win = 10 } = status;
   const line = (title, s) => {
@@ -82,8 +103,8 @@ export function AutoSgPanel({ status, stats, labels }) {
         <p className="text-sm font-medium">Sem gale automático</p>
         <p className="text-xs text-muted-foreground">
           {choice
-            ? <>Seguindo <b>{choice.name}</b> {choice.mode === "direto" ? "de primeira" : "no G1"} — acertou {choice.wins} dos últimos {win}</>
-            : <>Estudando a mesa: cada estratégia precisa de {win} sinais</>}
+            ? <><span className="text-green-400 font-bold">✅ Análise pronta</span> — seguindo <b>{choice.name}</b> {choice.mode === "direto" ? "de primeira" : "no G1"} (acertou {choice.wins} dos últimos {win})</>
+            : <><span className="text-yellow-400 font-bold">⏳ Estudando a mesa</span> — ainda sem entradas. Começa quando uma estratégia juntar {win} sinais</>}
         </p>
       </div>
       <table className="w-full text-xs">

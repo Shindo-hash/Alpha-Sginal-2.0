@@ -1673,7 +1673,7 @@ export default function Dashboard() {
             )}
 
             {!isFS && state.auto_sg && (
-              <AutoSgPanel status={state.auto_status} stats={state.auto_stats} labels={gc.labels} />
+              <AutoSgPanel status={state.auto_status} stats={state.auto_stats} labels={gc.labels} soundEnabled={soundEnabled} playSound={playSound} />
             )}
 
             {isFS && (
