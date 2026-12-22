@@ -114,6 +114,8 @@ export function AutoSgPanel({ status, stats, labels, soundEnabled, playSound }) 
             <th className="font-normal">Sinais</th>
             <th className="font-normal">De primeira</th>
             <th className="font-normal">No G1</th>
+            <th className="font-normal">Perdeu</th>
+            <th className="font-normal">Empate</th>
           </tr>
         </thead>
         <tbody>
@@ -128,11 +130,16 @@ export function AutoSgPanel({ status, stats, labels, soundEnabled, playSound }) 
                 <td className="text-center font-mono">{r.signals}/{win}</td>
                 {cell("direto", r.direto)}
                 {cell("g1", r.g1)}
+                <td className="text-center font-mono text-banker">{r.losses}</td>
+                <td className="text-center font-mono text-tie">{r.ties}</td>
               </tr>
             );
           })}
         </tbody>
       </table>
+      <p className="text-xs text-muted-foreground">
+        "No G1" = errou a 1ª e acertou a 2ª. "Perdeu" = errou as duas. Somando tudo dá o número de sinais.
+      </p>
       {stats && (
         <div className="space-y-1 border-t border-white/10 pt-2">
           <p className="text-xs text-muted-foreground uppercase">Placar real deste modo</p>
