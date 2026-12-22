@@ -15,6 +15,7 @@ import { Switch } from "../components/ui/switch";
 import { Label } from "../components/ui/label";
 import { Input } from "../components/ui/input";
 import CapturePanel from "../components/CapturePanel";
+import { createTicker } from "../lib/ticker";
 import SignalCheck from "../components/SignalCheck";
 import { AutoSgPanel, AutoSgPrep, AutoSgWindowPicker } from "../components/AutoSgPanel";
 import {
@@ -1100,7 +1101,7 @@ export default function Dashboard() {
     } catch (e) {}
   }, [API_GAME]);
 
-  const fetchState = useCallback(async () => {
+  const fetchStateRaw = useCallback(async () => {
     try {
       const response = await api.get(`${API_GAME}/state`);
       localStorage.setItem("alphasignal_auth_ts", Date.now().toString());
@@ -1302,13 +1303,35 @@ export default function Dashboard() {
     }
   }, [sendFeedback, loading, API_GAME, gc.labels.tie, isFS]);
 
+  // Uma busca por vez: a captura pede uma na hora em que manda o resultado, e o
+  // relógio pede a cada 1,5 s. Se chegar pedido no meio, roda de novo no fim —
+  // duas ao mesmo tempo poderiam resolver o mesmo sinal duas vezes.
+  const fetchStateRawRef = useRef(fetchStateRaw);
+  fetchStateRawRef.current = fetchStateRaw;
+  const fetchBusyRef = useRef(false);
+  const fetchAgainRef = useRef(false);
+  const fetchState = useCallback(async () => {
+    if (fetchBusyRef.current) { fetchAgainRef.current = true; return; }
+    fetchBusyRef.current = true;
+    try {
+      do {
+        fetchAgainRef.current = false;
+        await fetchStateRawRef.current();
+      } while (fetchAgainRef.current);
+    } finally {
+      fetchBusyRef.current = false;
+    }
+  }, []);
+
   useEffect(() => {
     fetchState();
     // 1.5s em vez de 500ms — reduz bastante a carga no servidor (memória e
     // rede) sem perder responsividade perceptível, já que o jogo em si não
     // muda de resultado múltiplas vezes por segundo.
-    const interval = setInterval(fetchState, 1500);
-    return () => clearInterval(interval);
+    // Relógio no worker: com a janela coberta o navegador seguraria um setInterval.
+    const ticker = createTicker(() => fetchState());
+    ticker.start(1500);
+    return () => ticker.stop();
   }, [fetchState]);
 
   const handleStrategyChange = useCallback(async (strategy) => {
@@ -1522,7 +1545,7 @@ export default function Dashboard() {
           </div>
         )}
 
-        <CapturePanel key={API_GAME} apiBase={API_GAME} football={isFS} labels={gc.labels} onAlert={alertStalled} />
+        <CapturePanel key={API_GAME} apiBase={API_GAME} football={isFS} labels={gc.labels} onAlert={alertStalled} onPosted={fetchState} />
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
           {/* Left */}

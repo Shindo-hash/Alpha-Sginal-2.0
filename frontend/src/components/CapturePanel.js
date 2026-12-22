@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from "react";
+import { createTicker } from "../lib/ticker";
 import { toast } from "sonner";
 import { Monitor, Square } from "lucide-react";
 import { Button } from "./ui/button";
@@ -12,22 +13,10 @@ import templates from "../lib/gridTemplates.json";
 const TICK_MS = 400;
 const STALL_MS = 180000; // sem resultado por esse tempo = mesa parada ou sessão caída
 
-// Timer num Web Worker: abas em segundo plano seguram setInterval da página
-// (1x/segundo ou pior); o timer do worker não sofre isso.
-function createTicker(onTick) {
-  const code = `let id; onmessage = (e) => { clearInterval(id); if (e.data) id = setInterval(() => postMessage(1), e.data); };`;
-  const url = URL.createObjectURL(new Blob([code], { type: "application/javascript" }));
-  const w = new Worker(url);
-  w.onmessage = onTick;
-  return {
-    start: (ms) => w.postMessage(ms),
-    stop: () => { w.postMessage(0); w.terminate(); URL.revokeObjectURL(url); },
-  };
-}
 
 // Compartilha a tela/janela do jogo e manda os resultados lidos pro backend.
 // apiBase = `${API}${apiPrefix}`; labels = nomes dos resultados na tela.
-export default function CapturePanel({ apiBase, football = false, labels, onAlert }) {
+export default function CapturePanel({ apiBase, football = false, labels, onAlert, onPosted }) {
   const [status, setStatus] = useState("idle"); // idle | running | covered | lost
   const [info, setInfo] = useState("");
   const videoRef = useRef(null);
@@ -63,16 +52,19 @@ export default function CapturePanel({ apiBase, football = false, labels, onAler
     try {
       if (ev.type === "history") {
         await api.post(`${apiBase}/historico`, { resultados: ev.resultados });
+        if (onPosted) onPosted();
         setInfo(`Histórico carregado (${ev.resultados.length} resultados)`);
       } else if (ev.type === "mirror") {
         await api.post(`${apiBase}/historico/espelhar`, { resultados: ev.resultados });
       } else if (ev.type === "result") {
         await api.post(`${apiBase}/resultado`, { winner: ev.winner, player: ev.player, banker: ev.banker, more: !!ev.more, size: ev.size });
+        if (onPosted) onPosted(); // busca o sinal já, sem esperar a próxima volta do painel
         if (ev.doubtful) toast.warning(`Resultado lido sem o total (${ev.reason}). Entrou só a cor.`);
         setInfo(`Último: ${name}${score}`);
       } else if (ev.type === "undo") {
         const { data } = await api.post(`${apiBase}/resultado/desfazer`, { winner: ev.winner, player: ev.player, banker: ev.banker });
         if (data.success) {
+          if (onPosted) onPosted();
           toast.warning(`Rodada desfeita: ${name}${score} — ${ev.reason}.`);
           setInfo(`Desfeita: ${name}${score}`);
         }
@@ -91,7 +83,7 @@ export default function CapturePanel({ apiBase, football = false, labels, onAler
     } catch (e) {
       toast.error("Falha ao enviar resultado pro servidor.");
     }
-  }, [apiBase, football, labels]);
+  }, [apiBase, football, labels, onPosted]);
 
   const tick = useCallback(async () => {
     if (busyRef.current || !engineRef.current) return;
