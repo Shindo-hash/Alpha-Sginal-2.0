@@ -504,7 +504,7 @@ const PatternHeatmap = memo(({ patterns, triggerResults = [], gc }) => {
 // ============================================================
 // StrategySelector
 // ============================================================
-const StrategySelector = memo(({ active, onChange, strategyStats = {}, autoSelect = false, isFS = false, seqMin, onSeqMinChange }) => {
+const StrategySelector = memo(({ active, onChange, strategyStats = {}, autoSelect = false, isFS = false, seqMin, onSeqMinChange, locked = false }) => {
   const allStrategies = [
     { id: "adaptive",       name: "Adaptativo 🧠",   desc: "Mais sinais",          tooltip: "Analisa o padrão dos últimos 3 resultados." },
     { id: "number",         name: "Número 🎲",       desc: "Sozinho",              tooltip: "Vê o que o número do dado vencedor (2-12) costuma puxar em seguida, no histórico inteiro." },
@@ -528,21 +528,27 @@ const StrategySelector = memo(({ active, onChange, strategyStats = {}, autoSelec
 
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-2" data-testid="strategy-select">
+      {locked && (
+        <p className="text-xs text-yellow-400" data-testid="strategy-locked">
+          🔒 O Sem gale automático escolhe sozinho entre Adaptativo e Número. Desligue o Sem gale automático pra escolher a estratégia.
+        </p>
+      )}
+      <div className={`grid grid-cols-1 md:grid-cols-3 gap-2 ${locked ? "opacity-40" : ""}`} data-testid="strategy-select">
         {strategies.map((strategy) => {
           const rate = getRate(strategy.id);
           const isActive = active === strategy.id;
           return (
             <button
               key={strategy.id}
-              onClick={() => onChange(strategy.id)}
-              title={strategy.tooltip}
-              className={`glass rounded p-3 text-left transition-all ${isActive ? "border-player glow-player border" : "border border-transparent hover:border-white/20"}`}
+              onClick={() => !locked && onChange(strategy.id)}
+              disabled={locked}
+              title={locked ? "Desligue o Sem gale automático pra escolher" : strategy.tooltip}
+              className={`glass rounded p-3 text-left transition-all ${locked ? "cursor-not-allowed" : ""} ${isActive && !locked ? "border-player glow-player border" : "border border-transparent" + (locked ? "" : " hover:border-white/20")}`}
               data-testid={`strategy-${strategy.id}`}
             >
               <div className="flex items-center justify-between">
                 <p className="font-medium text-sm">{strategy.name}</p>
-                {autoSelect && isActive && <span className="text-xs text-player">● auto</span>}
+                {autoSelect && isActive && !locked && <span className="text-xs text-player">● auto</span>}
               </div>
               <p className="text-xs text-muted-foreground">{strategy.desc}</p>
               {rate !== null && (
@@ -1575,7 +1581,7 @@ export default function Dashboard() {
                     <p className="text-sm font-medium">Auto-seleção inteligente</p>
                     <p className="text-xs text-muted-foreground">Troca automaticamente para a estratégia com mais acertos</p>
                   </div>
-                  <Switch checked={state.auto_select} onCheckedChange={handleAutoSelect} />
+                  <Switch checked={state.auto_select} onCheckedChange={handleAutoSelect} disabled={!isFS && !!state.auto_sg} />
                 </div>
                 {!isFS && (
                   <div className="flex items-center justify-between glass rounded p-3 mb-3">
@@ -1604,6 +1610,7 @@ export default function Dashboard() {
                   isFS={!!gc.apiPrefix}
                   seqMin={seqMin}
                   onSeqMinChange={handleSeqMinChange}
+                  locked={!isFS && !!state.auto_sg}
                 />
                 {state.active_strategy !== "sequential" && (
                   <div className="mt-4 space-y-2">

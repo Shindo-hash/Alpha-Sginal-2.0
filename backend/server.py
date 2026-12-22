@@ -1580,6 +1580,8 @@ async def change_strategy(request: Request, user: str = Depends(get_current_user
 
     if data.get("strategy") not in STRATEGY_MAP:
         raise HTTPException(status_code=400, detail="Estratégia inválida.")
+    if state.get("auto_sg"):
+        raise HTTPException(status_code=409, detail="Desligue o Sem gale automático pra escolher a estratégia.")
 
     state["active_strategy"] = data.get("strategy")
     state["current_signal"] = None
@@ -1710,7 +1712,7 @@ async def signal_feedback(request: Request, user: str = Depends(get_current_user
     })
 
     # Auto-seleção: avalia a cada 8 sinais resolvidos
-    if state["auto_select"] and state["stats"]["total_signals"] % 8 == 0:
+    if state["auto_select"] and not state.get("auto_sg") and state["stats"]["total_signals"] % 8 == 0:
         best = _pick_best_strategy(state["strategy_stats"])
         if best and best != state["active_strategy"]:
             old = state["active_strategy"]
@@ -1827,6 +1829,8 @@ async def change_auto_sg_window(request: Request, user: str = Depends(get_curren
 async def toggle_auto_select(request: Request, user: str = Depends(get_current_user)):
     data = await request.json()
     state = get_state(user)
+    if state.get("auto_sg"):
+        raise HTTPException(status_code=409, detail="Desligue o Sem gale automático pra escolher a estratégia.")
     state["auto_select"] = data.get("enabled", True)
     state["logs"].append({
         "type": "config",
