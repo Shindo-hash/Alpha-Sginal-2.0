@@ -1630,7 +1630,7 @@ export default function Dashboard() {
                     <Switch checked={!!state.auto_sg} onCheckedChange={handleAutoSg} />
                   </div>
                 )}
-                {!isFS && (
+                {!isFS && state.auto_sg && (
                   <AutoSgWindowPicker
                     value={state.auto_status?.window ?? 10}
                     options={state.auto_status?.windows ?? [5, 10]}
